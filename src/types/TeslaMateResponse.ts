@@ -24,6 +24,7 @@ export interface TeslaMateResponse {
   lat?: number;
   lng?: number;
   distanceFromHomeKm: number | null; // OSRM road distance, with straight-line fallback; null for invalid coordinates.
+  waypoint_name: string;
 
   version: string;
   lastUpdate: string;
@@ -53,6 +54,7 @@ export const createEmptyTeslaMate = (): TeslaMateResponse => ({
   isOnline: false,
   isCharging: false,
   distanceFromHomeKm: null,
+  waypoint_name: '',
 });
 
 export type LatLon = { lat: number; lon: number };

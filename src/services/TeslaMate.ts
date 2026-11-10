@@ -13,6 +13,7 @@ import { getDistanceKm, toLocalDateTimeTH } from '../util/Helper';
 const notChargeStatus: string[] = ['offline', 'sleep'];
 const chargingStatus: string[] = ['charging'];
 let lastDistanceFromHomeKm: number | null = null;
+let waypointName: string = '';
 const getRowValue = (document: Document, label: string): { value: string; tooltip: string } => {
   const rows = document.querySelectorAll('tbody tr');
 
@@ -97,16 +98,32 @@ const getPreferredDistanceFromHomeKm = async (lat?: number, lng?: number): Promi
 
   try {
     const baseUrl = AppConfig.OSRM_URL.replace(/\/+$/, '');
+
+    //console.log('OSRM request:', `${baseUrl}/route/v1/driving/${lng},${lat};${homeLon},${homeLat}`);
     const response = await axios.get<{
       code?: string;
-      routes?: { distance?: number }[];
-      waypoints?: { distance?: number }[];
+      routes?: {
+        distance?: number;
+        legs?: {
+          steps?: { name?: string }[];
+        }[];
+      }[];
+      waypoints?: {
+        distance?: number;
+        name?: string;
+      }[];
     }>(`${baseUrl}/route/v1/driving/${lng},${lat};${homeLon},${homeLat}`, {
       timeout,
-      params: { overview: false, radiuses: `${radius};${radius}` },
+      params: { overview: false, radiuses: `${radius};${radius}`, steps: false },
     });
+
+    //console.log('OSRM response:', JSON.stringify(response.data, null, 2) || response.data);
     const { code, routes, waypoints } = response.data;
     const distance = routes?.[0]?.distance;
+
+    waypointName = waypoints?.[0]?.name || 'ไม่ทราบชื่อถนน';
+    console.log('OSRM road name:', waypointName);
+
     // Limit snapping: a regional map must not pull distant coordinates onto its edge.
     if (code === 'Ok' && typeof distance === 'number' && Number.isFinite(distance)
       && distance >= 0 && waypoints?.length === 2
@@ -218,6 +235,7 @@ const parseTeslaMateHtml = (dom: any): TeslaMateResponse => {
   tesla.lat = loc.lat;
   tesla.lng = loc.lng;
   tesla.distanceFromHomeKm = lastDistanceFromHomeKm;
+  tesla.waypoint_name = waypointName;
 
   tesla.lastUpdate = toLocalDateTimeTH().replace(',', ' at');
   tesla.isOnline = !notChargeStatus.some(x => tesla?.status.toLowerCase().includes(x.toLowerCase()));
