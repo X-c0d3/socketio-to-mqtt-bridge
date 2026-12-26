@@ -6,6 +6,7 @@
 
 import axios from 'axios';
 import { AppConfig } from '../constants/Constants';
+import { describeError } from '../util/SafeError';
 import { JSDOM } from 'jsdom';
 import { createEmptyTeslaMate, TeslaMateResponse } from '../types/TeslaMateResponse';
 import { getDistanceKm, toLocalDateTimeTH } from '../util/Helper';
@@ -14,6 +15,8 @@ const notChargeStatus: string[] = ['offline', 'sleep'];
 const chargingStatus: string[] = ['charging'];
 let lastDistanceFromHomeKm: number | null = null;
 let waypointName: string = '';
+// Published over MQTT, so the text stays as Home Assistant already knows it; the web UI hides it.
+export const UNKNOWN_ROAD = 'ไม่ทราบชื่อถนน';
 const getRowValue = (document: Document, label: string): { value: string; tooltip: string } => {
   const rows = document.querySelectorAll('tbody tr');
 
@@ -121,7 +124,7 @@ const getPreferredDistanceFromHomeKm = async (lat?: number, lng?: number): Promi
     const { code, routes, waypoints } = response.data;
     const distance = routes?.[0]?.distance;
 
-    waypointName = waypoints?.[0]?.name || 'ไม่ทราบชื่อถนน';
+    waypointName = waypoints?.[0]?.name || UNKNOWN_ROAD;
     console.log('OSRM road name:', waypointName);
 
     // Limit snapping: a regional map must not pull distant coordinates onto its edge.
@@ -219,7 +222,7 @@ const parseTeslaMateHtml = (dom: any): TeslaMateResponse => {
   r = getRowValue(document, 'Speed');
   tesla.speed = r.value ? parseFloat(r.value.replace(/[^0-9.]/g, '')) : 0;
 
-  // Version (อยู่ใน <a>)
+  // Version (inside the <a>)
   const versionLink = document.querySelector('a[href*="software-updates/version"]');
   if (versionLink) {
     tesla.version = versionLink.textContent?.trim() ?? '';
@@ -266,7 +269,7 @@ const getTeslaMateInfo = async (): Promise<TeslaMateResponse | null> => {
     tesla.distanceFromHomeKm = lastDistanceFromHomeKm;
     return tesla;
   } catch (err) {
-    console.error(err);
+    console.error('TeslaMate request failed:', describeError(err));
     return null;
   }
 };

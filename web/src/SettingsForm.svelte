@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { t, type Phrase } from './i18n.svelte';
+  import { saveSettings, type Settings } from './bridge.svelte';
+  import { askConfirm } from './confirm.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
+
+  let { settings }: { settings: Settings } = $props();
+
+  type NumberKey = 'minAmpsWeekday' | 'minAmpsWeekend' | 'maxAmps' | 'maxAmpsMobile' | 'chargeHourStart' | 'chargeHourEnd' | 'importThreshold' | 'zeroThreshold' | 'batteryChargeThreshold' | 'adjustDelay' | 'gridAvgSamples' | 'maxDailyCommands' | 'publishInterval';
+
+  const FREE_DAILY_COMMANDS = 330;
+  interface Field { key: NumberKey; label: Phrase; unit: Phrase | ''; min: number; max: number; wide?: boolean; arrow?: 'up' | 'down' }
+  const GROUPS: { title: Phrase; hint: Phrase; icon: IconName; fields: Field[] }[] = [
+    { title: 'Current limits', hint: 'How low and high Auto may set the car', icon: 'bolt', fields: [
+      { key: 'minAmpsWeekday', label: 'Minimum, Mon–Fri', unit: 'A', min: 5, max: 32 },
+      { key: 'minAmpsWeekend', label: 'Minimum, Sat–Sun', unit: 'A', min: 5, max: 32 },
+      { key: 'maxAmps', label: 'Maximum, Wall Connector', unit: 'A', min: 5, max: 32 },
+      { key: 'maxAmpsMobile', label: 'Maximum, Mobile Charger', unit: 'A', min: 5, max: 32 },
+    ] },
+    { title: 'Active hours', hint: 'Auto adjusts only between these hours', icon: 'clock', fields: [
+      { key: 'chargeHourStart', label: 'Start', unit: ':00', min: 0, max: 23 },
+      { key: 'chargeHourEnd', label: 'Stop', unit: ':00', min: 1, max: 24 },
+    ] },
+    { title: 'When to adjust', hint: 'Compared with the average reading', icon: 'solar', fields: [
+      { key: 'importThreshold', label: 'Lower when import is above', unit: 'W', min: 0, max: 20000, wide: true, arrow: 'down' },
+      { key: 'zeroThreshold', label: 'Raise when import is below', unit: 'W', min: 0, max: 20000, wide: true, arrow: 'up' },
+      { key: 'batteryChargeThreshold', label: 'Or battery charge minus import above', unit: 'W', min: 100, max: 20000, wide: true, arrow: 'up' },
+    ] },
+    { title: 'Pace and quota', hint: 'Slower changes use fewer Tesla Fleet API commands', icon: 'settings', fields: [
+      { key: 'adjustDelay', label: 'Time between adjustments', unit: 'sec', min: 10, max: 3600 },
+      { key: 'gridAvgSamples', label: 'Readings to average', unit: 'readings', min: 1, max: 1000 },
+      { key: 'maxDailyCommands', label: 'Maximum commands', unit: '/ day', min: 10, max: 5000, wide: true },
+    ] },
+    { title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
+      { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
+    ] },
+  ];
+
+  const toForm = (value: Settings) => ({ ...value, adjustDelay: value.adjustDelay / 1000, publishInterval: value.publishInterval / 1000 });
+  // The form keeps the user's edits while live status updates arrive.
+  // svelte-ignore state_referenced_locally
+  let form = $state(toForm(settings));
+  let busy = $state(false);
+  let message = $state<{ text: string; bad: boolean } | null>(null);
+
+  const changes = $derived.by(() => {
+    const next: Settings = { ...form, adjustDelay: Math.round(form.adjustDelay * 1000), publishInterval: Math.round(form.publishInterval * 1000) };
+    const patch: Record<string, unknown> = {};
+    for (const key of GROUPS.flatMap((group) => group.fields.map(({ key }) => key))) {
+      if (next[key] !== settings[key]) patch[key] = next[key];
+    }
+    return patch as Partial<Settings>;
+  });
+  const changeCount = $derived(Object.keys(changes).length);
+
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault();
+    if ((changes.maxDailyCommands ?? 0) > FREE_DAILY_COMMANDS
+      && !(await askConfirm({
+        title: t('Allow {count} commands a day?', { count: changes.maxDailyCommands ?? 0 }),
+        text: t('More than {count} a day may exceed the free quota and cost money.', { count: FREE_DAILY_COMMANDS }),
+        action: t('Save'),
+      }))) return;
+    busy = true;
+    const error = await saveSettings(changes);
+    busy = false;
+    message = error ? { text: `${t('Could not save')}: ${error}`, bad: true } : { text: t('Saved and in effect'), bad: false };
+  };
+</script>
+
+<form onsubmit={submit}>
+  {#each GROUPS as group}
+    <fieldset>
+      <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
+      <div class="fields">
+        {#each group.fields as { key, label, unit, min, max, wide, arrow }}
+          <label class={{ wide, changed: key in changes }}>
+            <span class="name">{#if arrow}<i class={arrow} aria-hidden="true">{arrow === 'up' ? '↑' : '↓'}</i>{/if}{t(label)}</span>
+            <span class="entry num"><input type="number" required {min} {max} step="1" bind:value={form[key]} />{#if unit}<span class="unit">{t(unit)}</span>{/if}</span>
+          </label>
+        {/each}
+      </div>
+    </fieldset>
+  {/each}
+  <div class="actions">
+    <p class={message?.bad ? 'error' : 'muted'} role="status">{changeCount ? t('Unsaved changes: {count}', { count: changeCount }) : ''} {message && (message.bad || !changeCount) ? message.text : ''}</p>
+    <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); message = null; }}>{t('Cancel')}</button>
+    <button class="primary" disabled={busy || !changeCount}>{t('Save')}</button>
+  </div>
+</form>
+
+<style>
+  form { display: grid; gap: .9rem; }
+  fieldset { display: grid; gap: .9rem; margin: 0; padding: 1rem; min-width: 0; background: #262626; border: 1px solid var(--line); border-radius: 16px; }
+  /* Floated so that the browser lays the legend out inside the card instead of on its border. */
+  legend { float: left; display: flex; align-items: center; gap: .7rem; width: 100%; padding: 0; font-weight: 650; line-height: 1.3; }
+  legend small { display: block; font-size: .82rem; font-weight: 400; color: var(--muted); }
+  .badge { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 10px; color: var(--g-orange); background: rgb(255 159 28 / .14); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+  label { display: grid; align-content: space-between; gap: .35rem; min-width: 0; }
+  .wide { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .name { display: flex; align-items: center; gap: .5rem; font-size: .88rem; line-height: 1.35; color: #cfcfcf; }
+  .name i { flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; font-style: normal; font-weight: 700; font-size: .85rem; }
+  /* The same colours as in the logs: green raises, orange lowers. */
+  .up { color: #7ed184; background: rgb(67 160 71 / .28); }
+  .down { color: #ffb45e; background: rgb(255 140 20 / .26); }
+  .entry { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 .75rem; transition: border-color .15s; }
+  .entry:hover { border-color: #5c5c5c; }
+  .entry:focus-within { border-color: var(--grid); }
+  .changed .entry { border-color: var(--g-orange); }
+  .wide .entry { flex: none; width: 8.6rem; }
+  input { flex: 1; min-width: 0; width: 100%; padding: .5rem 0; background: none; border: 0; outline: 0; font-size: 1.1rem; font-weight: 600; appearance: textfield; }
+  input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  .unit { flex: none; padding-left: .4rem; font-size: .85rem; color: var(--muted); }
+  .actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: .6rem; margin: 0 -1.25rem; padding: .8rem 1.25rem; background: var(--panel); border-top: 1px solid var(--line); }
+  .actions p { flex: 1; font-size: .88rem; }
+</style>

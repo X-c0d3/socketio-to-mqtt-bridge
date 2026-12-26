@@ -6,6 +6,7 @@
 
 import axios from 'axios';
 import { AppConfig } from '../constants/Constants';
+import { describeError } from './SafeError';
 
 const sendLineNotify = async (message: string): Promise<void> => {
   const userIds = (AppConfig.LINE_SENDER_ID || '')
@@ -30,7 +31,7 @@ const sendLineNotify = async (message: string): Promise<void> => {
         },
       ],
     },
-  }).catch((err) => console.log(err));
+  }).catch((err) => console.error('LINE notify failed:', describeError(err)));
 };
 
 export { sendLineNotify };

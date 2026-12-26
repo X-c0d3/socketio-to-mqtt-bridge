@@ -1,0 +1,41 @@
+:root {
+  color-scheme: dark;
+  --bg: #141414; --panel: #1f1f1f; --raised: #303030; --line: #3a3a3a;
+  --text: #ededed; --muted: #a8a8a8;
+  /* Energy source colours, checked for colour-blind separation on --panel. */
+  --solar: #c98500; --grid: #3f8cec; --battery: #12b886; --car: #d9405f; --total: #d4d4d4;
+  /* Gauge bands, as in Home Assistant. */
+  --g-blue: #1292dd; --g-green: #43a047; --g-orange: #ff9f1c; --g-red: #db4437;
+  --good: #43c47a; --warn: #ffb74d; --bad: #ff8a80;
+  --terminal: #161616; --terminal-text: #8fe3b0;
+  --radius: 12px; --gap: .75rem;
+  font-family: 'Sukhumvit Set', 'Noto Sans Thai', 'Leelawadee UI', system-ui, sans-serif;
+  color: var(--text); background: var(--bg); line-height: 1.5;
+}
+/* On a computer, scale everything so the whole dashboard fits a 16-inch MacBook Pro. */
+@media (min-width: 1180px) { :root { font-size: clamp(13px, min(.76vw, 1.1vh), 16px); line-height: 1.4; } }
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p { margin: 0; }
+h2 { font-size: 1rem; font-weight: 650; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid var(--grid); outline-offset: 2px; }
+.panel { background: linear-gradient(180deg, #232323, var(--panel) 5rem); border: 1px solid var(--line); border-radius: var(--radius); transition: border-color .2s; animation: rise .5s ease-out backwards; }
+.panel:hover { border-color: #565656; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+/* A light passing over a battery bar while it charges. */
+.flowing { position: relative; overflow: hidden; }
+.flowing::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .38), transparent); transform: translateX(-100%); animation: flowing 2.4s ease-in-out infinite; }
+@keyframes flowing { 60%, 100% { transform: translateX(100%); } }
+.muted { color: var(--muted); }
+.error { color: var(--bad); }
+.num { font-variant-numeric: tabular-nums; }
+.primary { background: var(--text); color: var(--bg); border: 0; border-radius: 999px; padding: .6rem 1.3rem; font-weight: 650; }
+.quiet { display: inline-flex; align-items: center; gap: .45rem; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: .45rem .95rem; }
+.quiet:hover:not(:disabled) { border-color: var(--muted); }
+.field { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .75rem; min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

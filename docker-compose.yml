@@ -1,0 +1,21 @@
+services:
+  mqtt-bridge:
+    container_name: mqtt-bridge
+    build:
+      context: .
+      dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)
+    # Credentials live in .env.local, which is not in git. .env only lists the names.
+    env_file:
+      - .env.local
+    environment:
+      - NODE_ENV=production
+    ports:
+      - '3080:3080'
+    volumes:
+      # /app is the WORKDIR of Dockerfile_ARM; token.json and settings.json are kept here
+      - ./data:/app/data
+
+    # Keep console logs off the SD card; view them in the web UI.
+    logging:
+      driver: none
+    restart: unless-stopped

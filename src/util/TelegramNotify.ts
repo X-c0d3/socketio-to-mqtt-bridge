@@ -6,6 +6,7 @@
 
 import axios from 'axios';
 import { AppConfig } from '../constants/Constants';
+import { describeError } from './SafeError';
 
 const sendTelegramNotify = async (message: string): Promise<void> => {
   console.log(message);
@@ -21,7 +22,7 @@ const sendTelegramNotify = async (message: string): Promise<void> => {
       text: message,
       //parse_mode: 'HTML',
     },
-  }).catch((err) => console.log(err));
+  }).catch((err) => console.error('Telegram notify failed:', describeError(err)));
 };
 
 export { sendTelegramNotify };
