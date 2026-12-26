@@ -13,6 +13,7 @@ FROM node:20-alpine
 
 WORKDIR /usr/src/app
 ENV NODE_ENV=production
+ENV TZ=Asia/Bangkok
 
 COPY --from=builder /usr/src/app/dist ./dist
 COPY --from=builder /usr/src/app/node_modules ./node_modules
