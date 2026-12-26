@@ -5,6 +5,7 @@
 */
 
 import './util/CaptureConsole';
+import net from 'net';
 import io from 'socket.io-client';
 import mqtt from 'mqtt';
 import { AppConfig } from './constants/Constants';
@@ -19,6 +20,10 @@ import { describeError } from './util/SafeError';
 import { sendTelegramNotify } from './util/TelegramNotify';
 import { waitAtMost } from './util/WaitAtMost';
 import { startWebServer } from './web';
+
+// Node gives each address of a host only 250 ms to connect. Telegram takes about 300 ms from
+// Thailand, so without this every notification fails with ETIMEDOUT.
+net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
 const HUAWEI_DEVICE_KEY = 'Huawei_SUN2000_10K_LC0';
 const BATTERY_DEVICE_KEY = 'LVTOPSUN_BATTERY';

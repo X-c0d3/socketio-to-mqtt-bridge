@@ -77,7 +77,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - `web/`: Svelte page, built by Vite into `dist/web`. `src/web/`: Fastify server, login, settings API, and the `/api/events` stream (status and logs).
 - The web UI is in English (default) and Thai: write `t('English text')` and add the Thai text to `web/src/th.ts` (`npm run check:web` reports a missing one). The choice is the only thing kept in browser storage. Logs, notifications, and server errors are English.
 - `web/src/AutoStatus.svelte`: header icon for what Auto is waiting for, from `getAutoState` in `ChargeController.ts` (display only).
-- `web/src/LinkStatus.svelte`: connection list in the header; pointing at (or tapping) a device shows its live details from the status stream.
+- `web/src/LinkStatus.svelte`: connection list in the header; pointing at (or tapping) a device shows its live details from the status stream. Each entry has its own icon: green is connected, red and crossed out is offline (no visible word, by user decision), gray is waiting.
 - MaxSky (DC-coupled solar charger with two PV inputs) does not come through Socket.IO: `src/index.ts` subscribes read-only to `${MQTT_TOPIC_BASE}/SOLAR_OF_THINGS/state` and `MaxSky.ts` parses it, for the web UI only. It feeds panel plus battery power (rated 5kW) into the Huawei PV2 input, so Huawei `pv_power` includes battery discharge; the UI therefore prefers MaxSky `pv_total_power` as solar power. Control still uses the inverter values. `PowerBackup` is a different device (header entry "OffGrid").
 - `web/src/MapPanel.svelte`: Leaflet map of the TeslaMate position, with Esri satellite and OpenStreetMap road tiles (no API key). The pin glides between positions for as long as the last update took; jumps over 2km are immediate. Dragging stops following until "Follow the car". A new tile host must be added to the CSP in `src/web/Server.ts`, and tiles need `referrerPolicy` because the page sends no referrer.
 - `src/services/BridgeStatus.ts`: status shown in the UI; `src/services/History.ts`: 24-hour in-memory chart data; `src/util/LogBuffer.ts`: captured console output with secret redaction. `src/util/CaptureConsole.ts` must stay the first import in `src/index.ts`.
@@ -156,6 +156,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Telegram bot credentials live in env vars; do not hardcode.
 - `sendTelegramNotify` currently logs every outgoing message—keep that behavior for auditing.
 - If you expand notifications, reuse these helpers; don't duplicate request code.
+- `src/index.ts` raises Node's per-address connect timeout from 250 ms to 2 s. Telegram needs about 300 ms from Thailand; without it every message fails with `ETIMEDOUT AggregateError`.
 
 ## TIME / LOCALE UTILS
 - Always display timestamps via `toLocalDateTimeTH` or `dateToLocalDateTimeTH` for Bangkok accuracy.

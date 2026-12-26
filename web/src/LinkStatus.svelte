@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from './i18n.svelte';
   import type { Status } from './bridge.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
   import { power } from './energy';
   import { fixed, STALE_MS, uptime } from './format';
 
@@ -8,7 +9,7 @@
 
   type Row = [label: string, value: string];
   // State: up, down, or wait for a device that has not reported since the bridge started.
-  type Link = { name: string; state: 'up' | 'down' | 'wait'; card?: { title: string; note: string; main: string; at: number; rows: Row[] } };
+  type Link = { name: string; icon: IconName; state: 'up' | 'down' | 'wait'; card?: { title: string; note: string; main: string; at: number; rows: Row[] } };
 
   const read = (source: Record<string, unknown>, key: string): number | null => (typeof source[key] === 'number' ? (source[key] as number) : null);
   const unit = (value: number | null | undefined, digits: number, suffix: string) => (value === null || value === undefined ? '' : `${fixed(value, digits)} ${suffix}`);
@@ -19,9 +20,9 @@
 
   const wallConnector = $derived.by((): Link => {
     const charger = status.charger;
-    if (!charger) return { name: 'Wall Connector', state: 'down' };
+    if (!charger) return { name: 'Wall Connector', icon: 'charger', state: 'down' };
     return {
-      name: 'Wall Connector', state: 'up',
+      name: 'Wall Connector', icon: 'charger', state: 'up',
       card: {
         title: 'Tesla Wall Connector', at: charger.at,
         note: charger.isMobileCharger ? t('Charging with Mobile Charger') : charger.status,
@@ -44,9 +45,9 @@
 
   const teslaMate = $derived.by((): Link => {
     const car = status.car;
-    if (!car) return { name: 'TeslaMate', state: 'down' };
+    if (!car) return { name: 'TeslaMate', icon: 'car', state: 'down' };
     return {
-      name: 'TeslaMate', state: 'up',
+      name: 'TeslaMate', icon: 'car', state: 'up',
       card: {
         title: car.name || 'Tesla', note: car.status, main: `${car.soc}%`, at: car.at,
         rows: [
@@ -69,7 +70,7 @@
 
   const huawei = $derived.by((): Link => {
     const inverter = status.inverter;
-    const link: Link = { name: 'Huawei', state: freshness(inverter) };
+    const link: Link = { name: 'Huawei', icon: 'inverter', state: freshness(inverter) };
     if (!inverter) return link;
     const { state, gridKw } = inverter;
     return {
@@ -92,7 +93,7 @@
 
   const lvtopsun = $derived.by((): Link => {
     const battery = status.battery;
-    const link: Link = { name: 'LVTOPSUN', state: freshness(battery) };
+    const link: Link = { name: 'LVTOPSUN', icon: 'battery', state: freshness(battery) };
     if (!battery) return link;
     const { state } = battery;
     const cells = Array.isArray(state.cells) ? state.cells.filter((cell) => Number.isFinite(cell)) : [];
@@ -117,7 +118,7 @@
 
   const maxSky = $derived.by((): Link => {
     const device = status.maxSky;
-    const link: Link = { name: 'MaxSky', state: freshness(device) };
+    const link: Link = { name: 'MaxSky', icon: 'panel', state: freshness(device) };
     if (!device) return link;
     const { values } = device;
     const battery = read(values, 'battery_power');
@@ -142,7 +143,7 @@
 
   const offGrid = $derived.by((): Link => {
     const device = status.powerBackup;
-    const link: Link = { name: 'OffGrid', state: freshness(device) };
+    const link: Link = { name: 'OffGrid', icon: 'backup', state: freshness(device) };
     if (!device) return link;
     const { ac, charger } = device;
     return {
@@ -167,8 +168,8 @@
   });
 
   const links = $derived<Link[]>([
-    { name: 'MQTT', state: status.mqttConnected ? 'up' : 'down' },
-    { name: 'Socket.IO', state: status.socketConnected ? 'up' : 'down' },
+    { name: 'MQTT', icon: 'broker', state: status.mqttConnected ? 'up' : 'down' },
+    { name: 'Socket.IO', icon: 'socket', state: status.socketConnected ? 'up' : 'down' },
     wallConnector, teslaMate, huawei, lvtopsun, maxSky, offGrid,
   ]);
   const age = (at: number) => {
@@ -188,13 +189,13 @@
 />
 
 <ul bind:this={list} aria-label={t('Connections')}>
-  {#each links as { name, state, card } (name)}
+  {#each links as { name, icon, state, card } (name)}
     <li
       class={state}
       onpointerenter={(event) => { byMouse = event.pointerType === 'mouse'; if (byMouse) open = name; }}
       onpointerleave={(event) => { if (event.pointerType === 'mouse') open = ''; }}
     >
-      {#snippet label()}<i></i>{name}{#if state === 'down'}<span>{t('offline')}</span>{:else if state === 'wait'}<span>{t('waiting')}</span>{/if}{/snippet}
+      {#snippet label()}<i><Icon name={icon} size={18} /></i>{name}{#if state === 'down'}<span class="spoken">{t('offline')}</span>{:else if state === 'wait'}<span>{t('waiting')}</span>{/if}{/snippet}
       {#if card}
         <button
           aria-expanded={open === name}
@@ -227,11 +228,15 @@
   li { position: relative; }
   button, .plain { display: flex; align-items: center; gap: .4rem; padding: .25rem .5rem; border: 0; border-radius: 999px; background: none; white-space: nowrap; }
   button[aria-expanded='true'] { background: var(--raised); }
-  i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+  i { position: relative; display: flex; color: var(--good); }
   .down button, .down .plain { color: var(--bad); }
-  .down i { background: none; border: 2px solid var(--bad); }
+  .down i { color: #ff5449; }
+  /* The red, crossed-out icon replaces the word, so it does not depend on color alone. */
+  .down i::after { content: ''; position: absolute; top: 50%; left: -2px; right: -2px; height: 2px; border-radius: 1px; background: currentColor; box-shadow: 0 0 0 1.500px var(--bg); transform: rotate(-45deg); }
+  /* Screen readers still get the word. */
+  .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .wait .plain { color: var(--muted); }
-  .wait i { background: none; border: 2px solid var(--muted); }
+  .wait i { color: var(--muted); }
   /* The padding bridges the gap, so the card stays open while the mouse moves onto it. */
   .holder { position: absolute; z-index: 10; top: 100%; left: 0; width: 25rem; padding-top: .4rem; }
   section { padding: 1rem 1.1rem .8rem; background: var(--panel); border: 1px solid #565656; border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / .55); animation: open .16s ease-out; }
