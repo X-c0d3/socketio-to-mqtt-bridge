@@ -80,6 +80,7 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
   let currentAmps: number | null = null;
   let lastSentAmps: number | null = null;
   let lastAdjustTime = deps.now();
+  let tokenRetryAt = 0;
   let gridHistory: number[] = [];
   let batteryChargeHistory: number[] = [];
   let lastRaiseTime: number | null = null;
@@ -232,6 +233,16 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
     oneShotKey = '';
   };
 
+  // Without a usable token, do not ask again on every reading.
+  const ensureToken = async (settings: Settings): Promise<void> => {
+    try {
+      await deps.ensureToken();
+    } catch (error: unknown) {
+      tokenRetryAt = deps.now() + settings.adjustDelay;
+      throw error;
+    }
+  };
+
   // Sends one value, retrying a failed command a few times.
   const runOneShot = async (key: string, target: number, label: string, settings: Settings, data: any): Promise<boolean> => {
     if (key !== oneShotKey) {
@@ -243,10 +254,11 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
     if (oneShotAttempts >= MAX_ONE_SHOT_ATTEMPTS) return false;
     if (oneShotAttempts > 0 && deps.now() - lastOneShotTime < settings.adjustDelay) return false;
 
+    if (deps.now() < tokenRetryAt) return false;
+    await ensureToken(settings);
     oneShotAttempts++;
     lastOneShotTime = deps.now();
     lastAdjustTime = lastOneShotTime;
-    await deps.ensureToken();
     oneShotDone = await sendAmps(target, [label], data);
     if (!oneShotDone && oneShotAttempts >= MAX_ONE_SHOT_ATTEMPTS) {
       await deps.notify(`⚠️ ${label}: could not set ${target}A after ${MAX_ONE_SHOT_ATTEMPTS} attempts`);
@@ -257,7 +269,7 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
   const keepTokenFresh = async (settings: Settings): Promise<void> => {
     if (deps.now() - lastTokenCheck < settings.adjustDelay) return;
     lastTokenCheck = deps.now();
-    await deps.ensureToken();
+    await ensureToken(settings);
   };
 
   const runBypass = async (settings: Settings, data: any, mobileCharger: boolean): Promise<void> => {
@@ -350,9 +362,9 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
       lastRaiseTime = null;
       raisePauseMs = 0;
     }
-    if (now - lastAdjustTime < settings.adjustDelay) return;
+    if (now - lastAdjustTime < settings.adjustDelay || now < tokenRetryAt) return;
 
-    await deps.ensureToken();
+    await ensureToken(settings);
 
     // Adjust only while the car draws current through a closed contactor and PV power is available.
     if (!(vehicle_current_a >= MIN_DRAW_AMPS && contactor_closed && pv_power > 0)) return;

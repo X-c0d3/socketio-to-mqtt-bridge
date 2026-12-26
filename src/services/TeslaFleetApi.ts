@@ -9,6 +9,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import https from 'https';
 import { AppConfig } from '../constants/Constants';
+import { createTokenKeeper } from './TokenKeeper';
 import { TokenFleetTokenResponse } from '../types/TokenFleetTokenResponse';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { dateToLocalDateTimeTH, getAuthorHeader } from '../util/Helper';
@@ -24,7 +25,6 @@ var currentAccessToken = '';
 var currentRefreshToken = '';
 var accessTokenExpiresAt = 0;
 var dailyCounter = 0;
-let refreshTokenProcessRunning = false;
 
 const teslaProxyDomain = (endpoint: string) => `${AppConfig.TESLA_PROXY_BASE}/api/1/vehicles/${AppConfig.TESLA_VIN}/${endpoint}`;
 const teslaOauthDomain = () => `${AppConfig.TESLA_OAUTH_BASE}/oauth2/v3/token`;
@@ -81,73 +81,59 @@ export const getPartnerToken = async (): Promise<string> => {
   }
 };
 
+const ensureFreshToken = createTokenKeeper({
+  now: Date.now,
+  // Without a stored expiry, renew at once.
+  expiresAt: () => accessTokenExpiresAt || 0,
+  refresh: async () => {
+    await refreshToken();
+    await initialFleetAPIConfig();
+  },
+  notify: async (message) => {
+    await sendTelegramNotify(message);
+  },
+  formatTime: (time) => dateToLocalDateTimeTH(new Date(time)),
+});
+
 export const getValidToken = async (): Promise<string> => {
-  const REFRESH_BEFORE_MS = 30 * 60 * 1000; // refresh token 30 minutes before expiration
-  // Check token expiration
-  if (Date.now() < accessTokenExpiresAt - REFRESH_BEFORE_MS) {
-    return currentAccessToken;
-  }
-
-  try {
-    if (!refreshTokenProcessRunning) {
-      refreshTokenProcessRunning = true;
-      await sendTelegramNotify('Access token has expired → Refresh...');
-      await refreshToken();
-      await initialFleetAPIConfig();
-      await sendTelegramNotify('Refresh success! Expires at: ' + dateToLocalDateTimeTH(new Date(accessTokenExpiresAt)));
-      refreshTokenProcessRunning = false;
-    }
-
-    return currentAccessToken;
-  } catch (error: any) {
-    refreshTokenProcessRunning = false;
-    throw error;
-  }
+  await ensureFreshToken();
+  return currentAccessToken;
 };
 
 export const refreshToken = async (): Promise<TokenFleetTokenResponse> => {
-  try {
-    const response = await axios.post<TokenFleetTokenResponse>(
-      teslaOauthDomain(),
-      new URLSearchParams({
-        grant_type: 'refresh_token',
-        client_id: AppConfig.TESLA_CLIENT_ID || '',
-        client_secret: AppConfig.TESLA_CLIENT_SECRET || '',
-        refresh_token: currentRefreshToken || '',
-      }),
-      {
-        timeout: FLEET_TIMEOUT_MS,
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
+  const response = await axios.post<TokenFleetTokenResponse>(
+    teslaOauthDomain(),
+    new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: AppConfig.TESLA_CLIENT_ID || '',
+      client_secret: AppConfig.TESLA_CLIENT_SECRET || '',
+      refresh_token: currentRefreshToken || '',
+    }),
+    {
+      timeout: FLEET_TIMEOUT_MS,
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
-    );
+    },
+  );
 
-    const newToken = response.data;
-    console.log('Refresh success!');
+  const newToken = response.data;
+  console.log('Refresh success!');
 
-    const now = new Date();
-    const tokenData = {
-      access_token: newToken.access_token,
-      refresh_token: newToken.refresh_token || currentRefreshToken,
-      expires_in: newToken.expires_in,
-      id_token: newToken.id_token,
-      expires_at: Date.now() + newToken.expires_in * 1000,
-      dailyCounter: dailyCounter,
-      lastUpdate: now.toISOString(),
-    };
+  const now = new Date();
+  const tokenData = {
+    access_token: newToken.access_token,
+    refresh_token: newToken.refresh_token || currentRefreshToken,
+    expires_in: newToken.expires_in,
+    id_token: newToken.id_token,
+    expires_at: Date.now() + newToken.expires_in * 1000,
+    dailyCounter: dailyCounter,
+    lastUpdate: now.toISOString(),
+  };
 
-    await saveToken(tokenData);
+  await saveToken(tokenData);
 
-    return newToken;
-  } catch (error: any) {
-    await sendTelegramNotify('Token refresh failed: ' + describeError(error));
-    if (error.response?.data?.error === 'login_required' || error.response?.data?.error === 'invalid_grant') {
-      await sendTelegramNotify('refresh_token is expired or invalid. Run the OAuth flow again (authorize in a browser).');
-    }
-
-    throw error;
-  }
+  return newToken;
 };
 
 export const getVehicleData = async (): Promise<any> => {

@@ -14,11 +14,11 @@ const setup = (overrides: Partial<Settings> = {}, dailyCounter = 0) => {
     ...overrides,
   };
   const start = new Date(2026, 0, 5, 12).getTime();
-  const state = { now: start, sent: [] as number[], messages: [] as string[], commandOk: true, inWindow: true, weekend: false, tokenChecks: 0 };
+  const state = { now: start, sent: [] as number[], messages: [] as string[], commandOk: true, inWindow: true, weekend: false, tokenChecks: 0, tokenOk: true };
   const controller = createChargeController({
     getSettings: () => ({ ...settings }),
     loadFleetConfig: async () => ({ dailyCounter, lastUpdate: new Date(start).toISOString() }),
-    ensureToken: async () => { state.tokenChecks++; },
+    ensureToken: async () => { state.tokenChecks++; if (!state.tokenOk) throw new Error('no token'); },
     setChargeCurrent: async (amps) => { state.sent.push(amps); return state.commandOk; },
     saveCounter: async () => undefined,
     notify: async (message) => { state.messages.push(message); },
@@ -181,6 +181,22 @@ test('bypass sends nothing by default but keeps the token fresh', async () => {
   await tick(20, { gridKw: 5 });
   assert.deepEqual(state.sent, []);
   assert.ok(state.tokenChecks > 0);
+});
+
+test('without a token nothing is sent, and the command follows once it is back', async () => {
+  for (const [settings, input, expected] of [
+    [{ chargeMode: 'bypass', bypassAmps: 32 }, {}, [32]],
+    [{}, { gridKw: 1 }, [6]],
+  ] as [Partial<Settings>, { gridKw?: number }, number[]][]) {
+    const { state, tick } = setup(settings);
+    state.tokenOk = false;
+    await tick(40, input); // 10 minutes
+    assert.deepEqual(state.sent, []);
+    assert.ok(state.tokenChecks > 5 && state.tokenChecks <= 28, `${state.tokenChecks} checks`);
+    state.tokenOk = true;
+    await tick(4, input);
+    assert.deepEqual(state.sent, expected);
+  }
 });
 
 test('bypass sends each chosen value once', async () => {

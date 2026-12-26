@@ -34,9 +34,9 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Charging settings and `publishInterval` are not environment variables: defaults are in `src/services/Settings.ts` (hours 9-17, `importThreshold` 130 W, `zeroThreshold` 80 W, `adjustDelay` 40000 ms, `gridAvgSamples` 15) and changes in `data/settings.json`. Environment default: `HOME_RADIUS_KM=0.2`.
 
 ## KNOWN LIMITATIONS TO ACCOUNT FOR
-- Control passes are single-flight, but token file writes and token refreshes are not locked across callers.
+- Control passes are single-flight, but token file writes are not locked across callers.
 - Tesla services return `null` on fetch failures, which skips charging control. Missing/zero coordinates currently make `isAtHome` return true.
-- `getValidToken` uses a flag to prevent duplicate refreshes, but concurrent callers do not await the active refresh and may receive the previous token. Token writes are read/modify/write operations without a lock or atomic replacement.
+- `getValidToken` renews the token 30 minutes before it expires through `TokenKeeper.ts`: concurrent callers share one renewal, failures are retried after 1, 5, and then every 15 minutes, and only the first failure and the recovery are sent to Telegram. The old token stays in use until it expires. Token writes are read/modify/write operations without a lock or atomic replacement.
 - Axios errors contain request secrets. Log them only through `describeError` (`src/util/SafeError.ts`), and never copy token values into documentation or diagnostics.
 - Fleet sets a global Axios HTTPS agent with `rejectUnauthorized: false`; importing it affects other Axios consumers too. Do not propagate this TLS bypass into new code.
 - The command counter is saved before each command, so failed attempts count. It is per installation. Daily reset uses host-local dates.
@@ -130,7 +130,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## ERROR HANDLING & LOGGING
 - Always catch `axios` errors; log `error.response?.data || error.message` to keep outputs useful.
-- When retries/backoffs exist, guard with flags similar to `refreshTokenProcessRunning` to prevent stampedes.
+- When retries/backoffs exist, share the running attempt as in `TokenKeeper.ts` to prevent stampedes.
 - For user-facing alerts (Telegram/LINE), degrade gracefully: log locally even if API call fails.
 - Never swallow errors silently; return `null`/`false` and log context if a service layer fails so upstream callers can branch.
 - Use `console.error` for unexpected failures, `console.warn` for transient config issues, `console.log` for normal flow.
@@ -148,7 +148,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## TESLA FLEET API SAFETY
 - Never log raw tokens; redact to last 4 chars if debugging.
-- Preserve duplicate-refresh prevention in `getValidToken`; account for the current lack of waiting by concurrent callers when adding token consumers.
+- Preserve the shared renewal and the retry delays in `TokenKeeper.ts`. A refresh token works once, so never run two bridges with the same `token.json`.
 - Respect the `maxDailyCommands` setting; update its default and the README if economic limits change.
 - Persist every counter mutation through `updateCommandCounter` to keep the on-disk state canonical.
 
