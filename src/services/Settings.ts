@@ -20,4 +20,5 @@ export const settingsStore = new SettingsStore(path.join(process.cwd(), 'data', 
   // $10 monthly credit: 330 * 30 = 9,900 commands at 1,000 per $1 (historical pricing, not verified)
   maxDailyCommands: 330,
   publishInterval: 3000, // ms
+  lowBatteryAlert: 25, // %
 });

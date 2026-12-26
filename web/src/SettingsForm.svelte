@@ -6,7 +6,7 @@
 
   let { settings }: { settings: Settings } = $props();
 
-  type NumberKey = 'minAmpsWeekday' | 'minAmpsWeekend' | 'maxAmps' | 'maxAmpsMobile' | 'chargeHourStart' | 'chargeHourEnd' | 'importThreshold' | 'zeroThreshold' | 'batteryChargeThreshold' | 'adjustDelay' | 'gridAvgSamples' | 'maxDailyCommands' | 'publishInterval';
+  type NumberKey = 'minAmpsWeekday' | 'minAmpsWeekend' | 'maxAmps' | 'maxAmpsMobile' | 'chargeHourStart' | 'chargeHourEnd' | 'importThreshold' | 'zeroThreshold' | 'batteryChargeThreshold' | 'adjustDelay' | 'gridAvgSamples' | 'maxDailyCommands' | 'publishInterval' | 'lowBatteryAlert';
 
   const FREE_DAILY_COMMANDS = 330;
   interface Field { key: NumberKey; label: Phrase; unit: Phrase | ''; min: number; max: number; wide?: boolean; arrow?: 'up' | 'down' }
@@ -30,6 +30,9 @@
       { key: 'adjustDelay', label: 'Time between adjustments', unit: 'sec', min: 10, max: 3600 },
       { key: 'gridAvgSamples', label: 'Readings to average', unit: 'readings', min: 1, max: 1000 },
       { key: 'maxDailyCommands', label: 'Maximum commands', unit: '/ day', min: 10, max: 5000, wide: true },
+    ] },
+    { title: 'Notifications', hint: 'One Telegram message per drop; 0 turns it off', icon: 'battery', fields: [
+      { key: 'lowBatteryAlert', label: 'Alert when the home battery drops to', unit: '%', min: 0, max: 90, wide: true },
     ] },
     { title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
       { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
@@ -69,19 +72,21 @@
 </script>
 
 <form onsubmit={submit}>
-  {#each GROUPS as group}
-    <fieldset>
-      <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
-      <div class="fields">
-        {#each group.fields as { key, label, unit, min, max, wide, arrow }}
-          <label class={{ wide, changed: key in changes }}>
-            <span class="name">{#if arrow}<i class={arrow} aria-hidden="true">{arrow === 'up' ? '↑' : '↓'}</i>{/if}{t(label)}</span>
-            <span class="entry num"><input type="number" required {min} {max} step="1" bind:value={form[key]} />{#if unit}<span class="unit">{t(unit)}</span>{/if}</span>
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-  {/each}
+  <div class="groups">
+    {#each GROUPS as group}
+      <fieldset>
+        <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
+        <div class="fields">
+          {#each group.fields as { key, label, unit, min, max, wide, arrow }}
+            <label class={{ wide, changed: key in changes }}>
+              <span class="name">{#if arrow}<i class={arrow} aria-hidden="true">{arrow === 'up' ? '↑' : '↓'}</i>{/if}{t(label)}</span>
+              <span class="entry num"><input type="number" required {min} {max} step="1" bind:value={form[key]} />{#if unit}<span class="unit">{t(unit)}</span>{/if}</span>
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+    {/each}
+  </div>
   <div class="actions">
     <p class={message?.bad ? 'error' : 'muted'} role="status">{changeCount ? t('Unsaved changes: {count}', { count: changeCount }) : ''} {message && (message.bad || !changeCount) ? message.text : ''}</p>
     <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); message = null; }}>{t('Cancel')}</button>
@@ -90,7 +95,7 @@
 </form>
 
 <style>
-  form { display: grid; gap: .9rem; }
+  form, .groups { display: grid; gap: .9rem; }
   fieldset { display: grid; gap: .9rem; margin: 0; padding: 1rem; min-width: 0; background: #262626; border: 1px solid var(--line); border-radius: 16px; }
   /* Floated so that the browser lays the legend out inside the card instead of on its border. */
   legend { float: left; display: flex; align-items: center; gap: .7rem; width: 100%; padding: 0; font-weight: 650; line-height: 1.3; }
@@ -114,4 +119,9 @@
   .unit { flex: none; padding-left: .4rem; font-size: .85rem; color: var(--muted); }
   .actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: .6rem; margin: 0 -1.25rem; padding: .8rem 1.25rem; background: var(--panel); border-top: 1px solid var(--line); }
   .actions p { flex: 1; font-size: .88rem; }
+  /* Two columns, filled top to bottom, so that everything fits a laptop without scrolling. */
+  @media (min-width: 860px) {
+    .groups { display: block; columns: 2; column-gap: .9rem; }
+    fieldset { break-inside: avoid; margin-bottom: .9rem; }
+  }
 </style>

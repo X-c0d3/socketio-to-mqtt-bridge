@@ -20,7 +20,7 @@ const setup = async (password: string | undefined = PASSWORD) => {
     chargeMode: 'solar', bypassAmps: null,
     minAmpsWeekday: 5, minAmpsWeekend: 10, minimizeGrid: false, maxAmps: 16, maxAmpsMobile: 13,
     chargeHourStart: 9, chargeHourEnd: 16, importThreshold: 130, zeroThreshold: 65, batteryChargeThreshold: 1000,
-    adjustDelay: 40000, gridAvgSamples: 10, maxDailyCommands: 330, publishInterval: 3000,
+    adjustDelay: 40000, gridAvgSamples: 10, maxDailyCommands: 330, publishInterval: 3000, lowBatteryAlert: 25,
   });
   const logs = new LogBuffer();
   const state = { chargeRequests: 0 };

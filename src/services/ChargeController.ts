@@ -32,7 +32,7 @@ export interface ChargeControllerDeps {
   ensureToken: () => Promise<unknown>;
   setChargeCurrent: (amps: number) => Promise<boolean>;
   saveCounter: (counter: number) => Promise<void>;
-  notify: (message: string) => Promise<void>;
+  notify: (message: string) => Promise<unknown>;
   isInTimeWindow: (startHour: number, endHour: number) => boolean;
   isWeekend: () => boolean;
   timestamp: () => string;
@@ -433,7 +433,9 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
         currentAmps = Math.max(actualAmps, minAmps);
         lastSentAmps = actualAmps;
         enterMode(settings.chargeMode, settings);
-        await deps.notify(`🔄 Starting amps sync. Detected current from WallConnector: ${currentAmps}A (mode: ${settings.chargeMode})`);
+        const charging = wallCharge.contactor_closed ? `charging at ${actualAmps}A` : wallCharge.vehicle_connected ? 'plugged in, not charging' : 'car not plugged in';
+        const source = mobileCharger ? 'Mobile Charger' : 'Wall Connector';
+        await deps.notify(`🔄 Starting amps sync. ${source}: ${charging} | Mode: ${settings.chargeMode}`);
         return counter;
       }
 

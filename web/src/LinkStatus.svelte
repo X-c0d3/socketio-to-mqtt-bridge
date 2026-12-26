@@ -177,11 +177,11 @@
     const since = (at: number | null) => (at === null ? '' : `${dayTime(at)} · ${age(at)}`);
     return {
       ...link,
-      // The token is renewed only when a command needs it, so an expired one is normal while idle.
+      // Renewal is part of the control pass, so without inverter or Tesla data a token can expire without a fault.
       state: failure ? 'down' : 'up',
       card: {
         title: 'Tesla Fleet API', main: `${used} / ${limit}`,
-        note: failure ? t('Token renewal failed') : expired ? t('Renews before the next command') : t('Token is valid'),
+        note: failure ? t('Token renewal failed') : expired ? t('Renews when control runs again') : t('Token is valid'),
         rows: [
           [expired ? t('Token expired') : t('Token expires'), expired ? since(expiresAt) : `${dayTime(expiresAt)} · ${t('in {time}', { time: uptime((expiresAt - now) / 1000) })}`],
           [t('Token renewed'), since(refreshedAt)],

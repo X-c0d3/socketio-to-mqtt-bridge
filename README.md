@@ -87,6 +87,7 @@ changes apply without a restart, and omitted keys keep their defaults:
 | `adjustDelay` (ms) / `gridAvgSamples` | 40000 / 15 |
 | `maxDailyCommands` | 330 (10% of it, at most 30, is kept for lowering) |
 | `publishInterval` (ms) | 3000; shortest time between MQTT messages of one device, 1000-30000 |
+| `lowBatteryAlert` (%) | 25; one Telegram message when the home battery drops to this, and again only after it recovers 5% above it; 0-90, 0 = off |
 
 Amps must be 5-32. Only use values that your car, breaker, and wiring support.
 An invalid edit is ignored; an invalid file at startup means Bypass until fixed.

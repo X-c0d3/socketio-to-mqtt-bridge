@@ -10,7 +10,7 @@ const setup = (overrides: Partial<Settings> = {}, dailyCounter = 0) => {
     chargeMode: 'solar', bypassAmps: null,
     minAmpsWeekday: 5, minAmpsWeekend: 10, minimizeGrid: false, maxAmps: 16, maxAmpsMobile: 13,
     chargeHourStart: 10, chargeHourEnd: 16, importThreshold: 130, zeroThreshold: 65, batteryChargeThreshold: 1000,
-    adjustDelay: 40000, gridAvgSamples: 3, maxDailyCommands: 330, publishInterval: 3000,
+    adjustDelay: 40000, gridAvgSamples: 3, maxDailyCommands: 330, publishInterval: 3000, lowBatteryAlert: 25,
     ...overrides,
   };
   const start = new Date(2026, 0, 5, 12).getTime();
@@ -442,4 +442,19 @@ test('minimizeGrid lets Auto lower to 5A on a weekend, and turning it off restor
   settings.minimizeGrid = false;
   await tick(6, { amps: 5, gridKw: 0.02 });
   assert.deepEqual(state.sent, [5, 10]);
+});
+
+test('the start message shows the charger state and sends no command', async () => {
+  const cases: [Parameters<ReturnType<typeof setup>['tick']>[1], RegExp][] = [
+    [{ amps: 0.4, charging: false }, /Wall Connector: car not plugged in \| Mode: solar/],
+    [{ amps: 12.2 }, /Wall Connector: charging at 12A \| Mode/],
+    [{ amps: 13, mobile: true }, /Mobile Charger: charging at 13A \| Mode/],
+  ];
+  for (const [input, expected] of cases) {
+    const { state, tick } = setup();
+    state.weekend = true;
+    await tick(1, input);
+    assert.match(state.messages[0], expected);
+    assert.deepEqual([state.sent.length, state.tokenChecks], [0, 0]);
+  }
 });

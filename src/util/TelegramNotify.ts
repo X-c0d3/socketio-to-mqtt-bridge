@@ -8,21 +8,28 @@ import axios from 'axios';
 import { AppConfig } from '../constants/Constants';
 import { describeError } from './SafeError';
 
-const sendTelegramNotify = async (message: string): Promise<void> => {
+// Resolves to whether Telegram accepted the message; never rejects.
+const sendTelegramNotify = async (message: string): Promise<boolean> => {
   console.log(message);
-  await axios({
-    method: 'post',
-    url: `https://api.telegram.org/bot${AppConfig.TELEGRAM_API_KEY}/sendMessage`,
-    timeout: 8000,
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    data: {
-      chat_id: AppConfig.TELEGRAM_CHAT_ID,
-      text: message,
-      //parse_mode: 'HTML',
-    },
-  }).catch((err) => console.error('Telegram notify failed:', describeError(err)));
+  try {
+    await axios({
+      method: 'post',
+      url: `https://api.telegram.org/bot${AppConfig.TELEGRAM_API_KEY}/sendMessage`,
+      timeout: 8000,
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      data: {
+        chat_id: AppConfig.TELEGRAM_CHAT_ID,
+        text: message,
+        //parse_mode: 'HTML',
+      },
+    });
+    return true;
+  } catch (err: unknown) {
+    console.error('Telegram notify failed:', describeError(err));
+    return false;
+  }
 };
 
 export { sendTelegramNotify };

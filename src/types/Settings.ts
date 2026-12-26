@@ -21,4 +21,5 @@ export interface Settings {
   maxDailyCommands: number; // Tesla Fleet API commands per day
 
   publishInterval: number; // ms; shortest time between MQTT messages of one device
+  lowBatteryAlert: number; // %; Telegram message when the home battery drops to this, 0 = off
 }

@@ -12,6 +12,7 @@ import { AppConfig } from './constants/Constants';
 import { publishStatus, recordBattery, recordInverter, recordMaxSky, recordPowerBackup, setMqttConnected, setSocketConnected } from './services/BridgeStatus';
 import { createChargeCompleteNotifier } from './services/ChargeCompleteNotifier';
 import { getFleetApiCounter, solarChargingControl } from './services/ChargeControl';
+import { createLowBatteryNotifier } from './services/LowBatteryNotifier';
 import { parseMaxSky } from './services/MaxSky';
 import { settingsStore } from './services/Settings';
 import { getLatestTeslaSnapshot, refreshTeslaSnapshot } from './services/TeslaSnapshot';
@@ -30,14 +31,13 @@ const BATTERY_DEVICE_KEY = 'LVTOPSUN_BATTERY';
 const POWER_BACKUP_DEVICE_KEY = 'PowerBackup'; // off-grid backup; shown in the web UI only
 // The MaxSky solar charger reaches the broker without this bridge; it is only read, for the web UI.
 const MAXSKY_TOPIC = `${AppConfig.MQTT_TOPIC_BASE}/SOLAR_OF_THINGS/state`;
-const LOW_BATTERY_SOC_THRESHOLD = 25;
 // Tesla services may delay an inverter publish by at most this long per step.
 const TESLA_WAIT_MS = 2500;
 const CONTROL_WAIT_MS = 1000;
 const MAX_SNAPSHOT_AGE_MS = 15000;
 
 const lastPublishTime: Record<string, number> = {};
-const lowBatteryNotified = new Set<string>();
+const checkLowBattery = createLowBatteryNotifier(sendTelegramNotify);
 const checkChargeComplete = createChargeCompleteNotifier((message) => void sendTelegramNotify(message));
 const BATTERY_MAX_AGE_MS = 60000;
 let batteryDischargePower = 0;
@@ -96,21 +96,14 @@ socket.on('connect_error', (err: any) => {
   if (err.data) console.error('Data:', err.data);
 });
 
-const updateBattery = (deviceKey: string, deviceState: any): void => {
+const updateBattery = (deviceState: any): void => {
   const { soc, energy, isCharging, isDischarging } = deviceState;
   // need to add SOC in condition when battery less than 90%
   batteryDischargePower = isDischarging && soc < 90 ? Math.abs(energy) : 0;
   batteryChargePower = isCharging && Number.isFinite(energy) ? Math.abs(energy) : 0;
   batteryUpdatedAt = Date.now();
 
-  if (typeof soc !== 'number' || !Number.isFinite(soc) || soc < 0 || soc > 100) return;
-  if (soc >= LOW_BATTERY_SOC_THRESHOLD) {
-    lowBatteryNotified.delete(deviceKey);
-  } else if (!lowBatteryNotified.has(deviceKey)) {
-    // Latch before sending so overlapping events cannot notify twice.
-    lowBatteryNotified.add(deviceKey);
-    void sendTelegramNotify(`Battery charge has dropped below ${LOW_BATTERY_SOC_THRESHOLD}% (currently ${soc}%). The system will stop battery discharge.`);
-  }
+  void checkLowBattery(soc, settingsStore.get().lowBatteryAlert, Date.now());
 };
 
 const addTeslaData = async (data: any): Promise<any> => {
@@ -154,7 +147,7 @@ const handleTelemetry = async (data: any): Promise<void> => {
   if (deviceKey === HUAWEI_DEVICE_KEY) recordInverter(data);
   if (deviceKey === POWER_BACKUP_DEVICE_KEY) recordPowerBackup(data);
   try {
-    if (deviceKey === BATTERY_DEVICE_KEY) updateBattery(deviceKey, data.deviceState);
+    if (deviceKey === BATTERY_DEVICE_KEY) updateBattery(data.deviceState);
     if (deviceKey === HUAWEI_DEVICE_KEY) payload = await addTeslaData(data);
   } catch (err: unknown) {
     console.error(`Processing error for ${deviceKey}:`, describeError(err));

@@ -24,6 +24,7 @@ const VALIDATORS: Record<keyof Settings, Validator> = {
   gridAvgSamples: intBetween(1, 1000),
   maxDailyCommands: intBetween(10, 5000),
   publishInterval: intBetween(1000, 30000),
+  lowBatteryAlert: intBetween(0, 90),
 };
 
 export const validateOverrides = (raw: unknown, defaults: Settings): Partial<Settings> => {
