@@ -1,6 +1,6 @@
 services:
-  mqtt-bridge:
-    container_name: mqtt-bridge
+  solarflow:
+    container_name: solarflow
     build:
       context: .
       dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)

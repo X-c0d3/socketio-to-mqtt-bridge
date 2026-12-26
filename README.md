@@ -3,7 +3,7 @@
 # SolarFlow
 
 Charges a Tesla from spare solar power, and bridges home energy devices from Socket.IO to
-Home Assistant over MQTT. The repository, package, and container are still named `mqtt-bridge`.
+Home Assistant over MQTT. The package and container are named `solarflow`.
 
 ## Web UI
 

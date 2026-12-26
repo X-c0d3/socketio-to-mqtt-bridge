@@ -1,5 +1,5 @@
 # AGENTS GUIDE
-Purpose: give autonomous agents enough context to extend SolarFlow (package and container name `mqtt-bridge`) safely, consistently, and quickly.
+Purpose: give autonomous agents enough context to extend SolarFlow (package and container name `solarflow`) safely, consistently, and quickly.
 Keep environment secrets private, prefer deterministic commands, and document anything surprising.
 
 ## PROJECT ANALYSIS (2026-10-06)
@@ -54,7 +54,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Run tests: `npm test` (runs every `src/**/*.spec.ts`; specs are excluded from the build and must not import modules that load env or call networks)
 - Run a single test: `node --require ts-node/register --test path/to/file.spec.ts`
 - Formatters/lints are not configured; if you introduce ESLint/Prettier add scripts named `lint` / `format` and document their usage here.
-- Docker build: `docker build -t mqtt-bridge .`
+- Docker build: `docker build -t solarflow .`
 - Docker Compose (mounts persistent token): `docker compose up --build`
 - Standalone regional routing: manually place a PBF in `OSRM_DATA_DIR` (default `./data/osrm-bangkok`) named `${OSRM_MAP_NAME}.osm.pbf` (default stem `thailand-latest`, retained for compatibility with the earlier wget command). Run `docker compose -f docker-compose.osrm.yml up -d`; prepares car-profile MLD data with 2 threads and serves on host port 3002 by default. The marker is `${OSRM_MAP_NAME}.ready`; remove it after replacing a map. Coverage depends on the downloaded extract, not its filename. See README. This stack does not download maps or alter bridge distance calculation.
 
