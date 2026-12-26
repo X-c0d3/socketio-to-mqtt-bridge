@@ -3,16 +3,18 @@ services:
     container_name: solarflow
     build:
       context: .
-      dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)
-    # Credentials live in .env.local, which is not in git. .env only lists the names.
+      #dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)
+      dockerfile: Dockerfile # x86 and arm64
+    #dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)
+    # Put the real values in .env on the server; the .env in git is only a sample.
     env_file:
       - .env
     environment:
       - NODE_ENV=production
     ports:
-      - '3080:3080'
+      - "3003:3080"
     volumes:
-      # /app is the WORKDIR of Dockerfile_ARM; token.json and settings.json are kept here
+      # /app is the WORKDIR of both Dockerfiles; token.json and settings.json are kept here
       - ./data:/app/data
 
     # Keep console logs off the SD card; view them in the web UI.

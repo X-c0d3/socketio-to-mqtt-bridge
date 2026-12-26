@@ -71,7 +71,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 - Runtime settings: optional `data/settings.json` overrides the defaults and is re-read when changed, no restart needed. An invalid edit keeps the previous settings; an invalid file at startup means bypass. See README.
 
-- Web UI: `WEB_PASSWORD` (optional; unset means no login and local host names only, by user decision; shorter than 8 characters keeps the UI off) and `WEB_PORT` (default 3080). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
+- Web UI: `WEB_PASSWORD` (optional; unset means no login and local host names only, by user decision; shorter than 8 characters keeps the UI off) and `WEB_PORT` (default 3080; Compose publishes it on host port 3003). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
 
 ## REPO LAYOUT REFERENCE
 - `web/`: Svelte page, built by Vite into `dist/web`. `src/web/`: Fastify server, login, settings API, and the `/api/events` stream (status and logs).
@@ -167,7 +167,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Production containers should run `node dist/src/index.js`; never rely on `ts-node` in final images.
 - Compose binds the whole `./data` directory (`token.json`, `settings.json`); settings are replaced by rename, which does not work on a single-file mount.
 - Both Dockerfiles are multi-stage but currently copy all builder `node_modules`, including dev dependencies; production pruning is not implemented.
-- x86 uses `/usr/src/app`, ARM uses `/app`; match token mounts to the selected image working directory. Compose currently builds `Dockerfile` and mounts `./data` at `/usr/src/app/data`.
+- Both Dockerfiles use `/app`. Compose builds `Dockerfile` (x86 and arm64) and mounts `./data` at `/app/data`.
 - x86 installs openssl, busybox-extras, and curl in the builder only; ARM does not. Neither final stage receives those builder OS packages.
 - Do not run `npm start`, the compiled app, or Compose as a routine documentation/build check: they connect to configured services and may publish telemetry, send notifications, refresh tokens, or change charging current.
 
