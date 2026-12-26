@@ -3,13 +3,13 @@
   import type { Status } from './bridge.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import { power } from './energy';
-  import { fixed, STALE_MS, uptime } from './format';
+  import { dayTime, fixed, STALE_MS, uptime } from './format';
 
   let { status, now }: { status: Status; now: number } = $props();
 
   type Row = [label: string, value: string];
   // State: up, down, or wait for a device that has not reported since the bridge started.
-  type Link = { name: string; icon: IconName; state: 'up' | 'down' | 'wait'; card?: { title: string; note: string; main: string; at: number; rows: Row[] } };
+  type Link = { name: string; icon: IconName; state: 'up' | 'down' | 'wait'; card?: { title: string; note: string; main: string; at?: number; rows: Row[] } };
 
   const read = (source: Record<string, unknown>, key: string): number | null => (typeof source[key] === 'number' ? (source[key] as number) : null);
   const unit = (value: number | null | undefined, digits: number, suffix: string) => (value === null || value === undefined ? '' : `${fixed(value, digits)} ${suffix}`);
@@ -167,10 +167,36 @@
     };
   });
 
+  const fleetApi = $derived.by((): Link => {
+    const token = status.fleetToken;
+    const link = { name: 'Fleet API', icon: 'key' } as const;
+    if (!token) return { ...link, state: 'wait' };
+    const { expiresAt, refreshedAt, lastUpdateAt, failure } = token;
+    const { used, limit } = status.commands;
+    const expired = now >= expiresAt;
+    const since = (at: number | null) => (at === null ? '' : `${dayTime(at)} · ${age(at)}`);
+    return {
+      ...link,
+      // The token is renewed only when a command needs it, so an expired one is normal while idle.
+      state: failure ? 'down' : 'up',
+      card: {
+        title: 'Tesla Fleet API', main: `${used} / ${limit}`,
+        note: failure ? t('Token renewal failed') : expired ? t('Renews before the next command') : t('Token is valid'),
+        rows: [
+          [expired ? t('Token expired') : t('Token expires'), expired ? since(expiresAt) : `${dayTime(expiresAt)} · ${t('in {time}', { time: uptime((expiresAt - now) / 1000) })}`],
+          [t('Token renewed'), since(refreshedAt)],
+          [t('Last update'), since(lastUpdateAt)],
+          [t('Commands left today'), String(Math.max(0, limit - used))],
+          [t('Next attempt'), failure ? dayTime(failure.retryAt) : ''],
+        ],
+      },
+    };
+  });
+
   const links = $derived<Link[]>([
     { name: 'MQTT', icon: 'broker', state: status.mqttConnected ? 'up' : 'down' },
     { name: 'Socket.IO', icon: 'socket', state: status.socketConnected ? 'up' : 'down' },
-    wallConnector, teslaMate, huawei, lvtopsun, maxSky, offGrid,
+    wallConnector, teslaMate, huawei, lvtopsun, maxSky, offGrid, fleetApi,
   ]);
   const age = (at: number) => {
     const seconds = Math.max(0, Math.round((now - at) / 1000));
@@ -214,7 +240,7 @@
               <dl class="num">
                 {#each card.rows.filter(([, value]) => value) as [title, value] (title)}<div><dt>{title}</dt><dd>{value}</dd></div>{/each}
               </dl>
-              <p class={['age num', { late: now - card.at >= STALE_MS }]}>{t('Updated')} {age(card.at)}</p>
+              {#if card.at}<p class={['age num', { late: now - card.at >= STALE_MS }]}>{t('Updated')} {age(card.at)}</p>{/if}
             </section>
           </div>
         {/if}

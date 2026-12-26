@@ -258,4 +258,13 @@ export const th = {
   '{seconds}s ago': '{seconds} วินาทีที่แล้ว',
   '{time} ago': '{time}ที่แล้ว',
   '~{seconds}s left': 'อีก ~{seconds} วิ',
+  'Commands left today': 'คำสั่งที่เหลือวันนี้',
+  'in {time}': 'อีก {time}',
+  'Next attempt': 'ลองใหม่เวลา',
+  'Renews before the next command': 'จะต่ออายุก่อนส่งคำสั่งถัดไป',
+  'Token expired': 'Token หมดอายุเมื่อ',
+  'Token expires': 'Token หมดอายุ',
+  'Token is valid': 'Token ใช้งานได้',
+  'Token renewal failed': 'ต่ออายุ Token ไม่สำเร็จ',
+  'Token renewed': 'ต่ออายุล่าสุด',
 } as const satisfies Record<string, string>;

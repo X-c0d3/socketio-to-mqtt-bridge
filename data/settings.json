@@ -1,5 +1,5 @@
 {
   "minimizeGrid": false,
-  "chargeMode": "bypass",
+  "chargeMode": "solar",
   "bypassAmps": 32
 }

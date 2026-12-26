@@ -1,4 +1,4 @@
-import { t } from './i18n.svelte';
+import { locale, t } from './i18n.svelte';
 export const STALE_MS = 60000;
 
 export const fixed = (value: number | null | undefined, digits = 1): string =>
@@ -14,6 +14,11 @@ export const uptime = (seconds: number): string => {
 
 const inBangkok = (options: Intl.DateTimeFormatOptions, time: number) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', ...options }).format(time);
+
+export const dayTime = (time: number): string =>
+  new Intl.DateTimeFormat(locale.language === 'th' ? 'th-TH' : 'en-GB', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(time);
 
 export const bangkokHour = (time: number): number => Number(inBangkok({ hour: 'numeric', hourCycle: 'h23' }, time));
 export const isBangkokWeekend = (time: number): boolean => ['Sat', 'Sun'].includes(inBangkok({ weekday: 'short' }, time));

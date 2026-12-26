@@ -46,7 +46,7 @@ export const createTokenKeeper = (deps: TokenKeeperDeps) => {
   };
 
   // Rejects only when there is no usable token.
-  return async (): Promise<void> => {
+  const ensure = async (): Promise<void> => {
     if (deps.now() < deps.expiresAt() - REFRESH_BEFORE_MS) return;
     if (deps.now() >= retryAt) {
       refreshing = refreshing ?? renew().finally(() => (refreshing = null));
@@ -57,4 +57,5 @@ export const createTokenKeeper = (deps: TokenKeeperDeps) => {
       throw new Error(`Access token expired; next refresh attempt at ${deps.formatTime(retryAt)}`);
     }
   };
+  return Object.assign(ensure, { getFailure: () => (failures ? { attempts: failures, retryAt } : null) });
 };

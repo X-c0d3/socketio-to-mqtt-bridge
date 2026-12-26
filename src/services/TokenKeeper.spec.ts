@@ -39,17 +39,19 @@ test('the token is renewed once, 30 minutes before it expires', async () => {
 });
 
 test('failed renewals wait 1, 5, and 15 minutes, with one message', async () => {
-  const { state, run } = setup(30);
+  const { state, ensure, run } = setup(30);
   state.error = new Error('offline');
   assert.equal(await run(29), 0); // the old token still works
   assert.deepEqual(state.tries, [0, 1, 6, 21]);
   assert.equal(state.messages.length, 2);
+  assert.deepEqual(ensure.getFailure(), { attempts: 4, retryAt: 1e12 + 36 * MIN });
   assert.ok(await run(10) > 0); // expired meanwhile
   assert.deepEqual(state.tries, [0, 1, 6, 21, 36]);
 
   state.error = null;
   await run(20);
   assert.equal(await run(5), 0);
+  assert.equal(ensure.getFailure(), null);
   assert.equal(state.messages.length, 3);
   assert.match(state.messages[2], /^Refresh success! \(attempt 6\)/);
 });

@@ -4,6 +4,7 @@ import { reservedForLowering } from './ChargeController';
 import { history } from './History';
 import { MaxSkyValues } from './MaxSky';
 import { settingsStore } from './Settings';
+import { getFleetTokenInfo } from './TeslaFleetApi';
 import { UNKNOWN_ROAD } from './TeslaMate';
 import { getLatestTeslaSnapshot } from './TeslaSnapshot';
 import { AppConfig } from '../constants/Constants';
@@ -134,6 +135,7 @@ export const getBridgeStatus = () => {
     },
     auto: getAutoState(),
     commands: { used: getFleetApiCounter(), limit: settings.maxDailyCommands, reserved: reservedForLowering(settings.maxDailyCommands) },
+    fleetToken: getFleetTokenInfo(),
     settings,
     settingsError: settingsStore.getError(),
   };

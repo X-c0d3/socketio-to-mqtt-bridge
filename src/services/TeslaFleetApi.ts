@@ -25,6 +25,8 @@ var currentAccessToken = '';
 var currentRefreshToken = '';
 var accessTokenExpiresAt = 0;
 var dailyCounter = 0;
+var tokenRefreshedAt = 0;
+var lastUpdateAt = 0;
 
 const teslaProxyDomain = (endpoint: string) => `${AppConfig.TESLA_PROXY_BASE}/api/1/vehicles/${AppConfig.TESLA_VIN}/${endpoint}`;
 const teslaOauthDomain = () => `${AppConfig.TESLA_OAUTH_BASE}/oauth2/v3/token`;
@@ -40,6 +42,9 @@ export const initialFleetAPIConfig = async (): Promise<any> => {
   currentRefreshToken = config.refresh_token;
   accessTokenExpiresAt = config.expires_at;
   dailyCounter = config.dailyCounter;
+  // Both fields are written together, so their difference is the time of the last renewal.
+  tokenRefreshedAt = config.expires_in ? config.expires_at - config.expires_in * 1000 : 0;
+  lastUpdateAt = Date.parse(config.lastUpdate) || 0;
 
   return config;
 };
@@ -55,6 +60,7 @@ export const updateCommandCounter = async (counter: number): Promise<void> => {
   config.dailyCounter = counter;
   config.lastUpdate = now.toISOString();
   await saveToken(config);
+  lastUpdateAt = now.getTime();
 };
 
 export const saveToken = async (configFile: any): Promise<void> => await fs.writeJson(TOKEN_PATH, configFile, { spaces: 2 });
@@ -94,6 +100,12 @@ const ensureFreshToken = createTokenKeeper({
   },
   formatTime: (time) => dateToLocalDateTimeTH(new Date(time)),
 });
+
+// For the web UI: times only, never a token. Null before token.json has been read.
+export const getFleetTokenInfo = () =>
+  accessTokenExpiresAt
+    ? { expiresAt: accessTokenExpiresAt, refreshedAt: tokenRefreshedAt || null, lastUpdateAt: lastUpdateAt || null, failure: ensureFreshToken.getFailure() }
+    : null;
 
 export const getValidToken = async (): Promise<string> => {
   await ensureFreshToken();
