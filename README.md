@@ -1,3 +1,103 @@
+<img src="web/public/icon.svg" alt="" width="96">
+
+# SolarFlow
+
+Charges a Tesla from spare solar power, and bridges home energy devices from Socket.IO to
+Home Assistant over MQTT. The repository, package, and container are still named `mqtt-bridge`.
+
+## Web UI
+
+The bridge serves a one-page dashboard (energy flow, charging, car, LVTOPSUN battery, Huawei inverter, 24-hour chart, settings, and live console logs) on port
+3080. It opens without a login by default, so anyone on your network can use it,
+including sending charging commands. Do not expose the port to the internet.
+
+To require a login, set a password of at least 8 characters in `.env.local`:
+
+```env
+WEB_PASSWORD=choose-a-password
+WEB_PORT=3080
+```
+
+Without a password, open the page by IP address, `localhost`, or a local name such
+as `raspberrypi.local`; other host names are refused. The chart history
+is also kept in memory only and starts again after a restart. The last 1,000 log lines are kept in memory, with known secrets removed.
+They are never written to disk or browser storage. Compose also turns off Docker's
+log files, so `docker logs` is unavailable; if the UI does not start, run
+`docker compose up` without `-d` to see the output.
+
+The MaxSky card reads `<MQTT_TOPIC_BASE>/SOLAR_OF_THINGS/state` from the MQTT broker and is
+hidden when nothing is published there. With it, "Solar" is the panels' own power; without
+it, "Solar" is the inverter's PV input.
+
+The car location card needs no API key: Leaflet with a satellite view (Esri) and a road
+map (OpenStreetMap). The browser needs internet access, and those map servers can tell
+from the requested images which area is shown.
+
+For UI development, run the bridge and `npm run dev:web` side by side.
+
+The page is in English by default; **EN / ไทย** in the header switches to Thai. The browser remembers the choice.
+
+## Tesla charging control: Auto and Bypass
+
+This affects only charging commands. Telemetry, MQTT publishing, notifications,
+and distance calculation always keep running.
+
+| Mode | Behaviour |
+| --- | --- |
+| Auto (`solar`, default) | Adjusts charging current from grid and battery power |
+| Bypass (`bypass`) | Sends the slider's current once when you switch to it or move the slider, then leaves charging alone. Nothing is sent if the car already charges at that current. The page asks before every switch between the modes, but not when the slider moves |
+
+Returning to Auto after sending more than `maxAmps` lowers the car to `maxAmps`
+the next time it charges. A restart before that forgets this step.
+
+Auto aims to charge from solar with as little grid power as possible:
+
+1. Average grid import above `importThreshold` lowers the current by the
+   whole excess at once (about 230 W per amp). While the home battery has solar
+   to spare (rule 2), one amp more import is allowed first. A heavy load
+   such as a water heater (over about 2A too much in 3 readings in a row) lowers
+   it without waiting for the full average, and when that load ends the earlier
+   current is restored in one command, less any amount that already imported too
+   much before the load. `adjustDelay` still applies.
+   Home battery discharge below 90% SOC counts as import.
+2. Import below `zeroThreshold`, or the home battery charging faster than
+   `batteryChargeThreshold` after subtracting the grid import, raises it by 1A.
+   The battery rule also needs import at or below `importThreshold`.
+
+To stay within `maxDailyCommands` Fleet API commands a day, Auto collects fresh samples after each
+change, pauses raises for 3 to 10 minutes when a raise had to be undone, and keeps
+the last 30 commands for lowering. The counter is stored per installation, so two
+running copies can exceed the limit together.
+
+The UI stores its changes in `data/settings.json`. You can also edit that file;
+changes apply without a restart, and omitted keys keep their defaults:
+
+```json
+{ "chargeMode": "bypass", "bypassAmps": 32 }
+```
+
+| Setting | Default |
+| --- | --- |
+| `minAmpsWeekday` / `minAmpsWeekend` | 5 / 10 |
+| `minimizeGrid` | false; true lets Auto lower to 5A on any day (switch on the charging card) |
+| `maxAmps` / `maxAmpsMobile` | 16 / 13 (the mobile limit also applies to bypass) |
+| `chargeHourStart` / `chargeHourEnd` | 9 / 17 |
+| `importThreshold` / `zeroThreshold` (W) | 130 / 80 |
+| `batteryChargeThreshold` (W) | 500 |
+| `adjustDelay` (ms) / `gridAvgSamples` | 40000 / 15 |
+| `maxDailyCommands` | 330 (10% of it, at most 30, is kept for lowering) |
+| `publishInterval` (ms) | 3000; shortest time between MQTT messages of one device, 1000-30000 |
+
+Amps must be 5-32. Only use values that your car, breaker, and wiring support.
+An invalid edit is ignored; an invalid file at startup means Bypass until fixed.
+
+## Telegram notifications
+
+- Every charging-current change made by the bridge.
+- Fleet API daily limit reached: once, with the current the car stays at until midnight.
+- Home battery below 25%, once until it recovers.
+- Tesla charging complete: once, when charging has stopped for a minute at the charge limit set in the car. A small top-up of a parked car does not notify again. If the bridge starts after charging has ended, there is no message.
+
 ## TeslaMate distance from home
 
 `distanceFromHomeKm` uses OSRM road distance only when TeslaMate speed is a

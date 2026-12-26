@@ -12,9 +12,12 @@ import { AppConfig } from '../constants/Constants';
 import { TokenFleetTokenResponse } from '../types/TokenFleetTokenResponse';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { dateToLocalDateTimeTH, getAuthorHeader } from '../util/Helper';
+import { describeError } from '../util/SafeError';
 
 axios.defaults.httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
+// A hung request would otherwise block charging control forever.
+const FLEET_TIMEOUT_MS = 30000;
 const TOKEN_PATH = path.join(process.cwd(), 'data', 'token.json');
 
 var currentAccessToken = '';
@@ -73,7 +76,7 @@ export const getPartnerToken = async (): Promise<string> => {
     );
     return response.data.access_token;
   } catch (error) {
-    console.error('Error getting token:', error);
+    console.error('Error getting token:', describeError(error));
     throw error;
   }
 };
@@ -113,6 +116,7 @@ export const refreshToken = async (): Promise<TokenFleetTokenResponse> => {
         refresh_token: currentRefreshToken || '',
       }),
       {
+        timeout: FLEET_TIMEOUT_MS,
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
@@ -121,7 +125,6 @@ export const refreshToken = async (): Promise<TokenFleetTokenResponse> => {
 
     const newToken = response.data;
     console.log('Refresh success!');
-    console.log('Refresh token new:', newToken.refresh_token);
 
     const now = new Date();
     const tokenData = {
@@ -138,9 +141,9 @@ export const refreshToken = async (): Promise<TokenFleetTokenResponse> => {
 
     return newToken;
   } catch (error: any) {
-    await sendTelegramNotify('Refresh token ล้มเหลว:' + error.response?.data || error.message);
+    await sendTelegramNotify('Token refresh failed: ' + describeError(error));
     if (error.response?.data?.error === 'login_required' || error.response?.data?.error === 'invalid_grant') {
-      await sendTelegramNotify('refresh_token หมดอายุหรือ invalid ต้องทำ OAuth flow ใหม่ (authorize ใน browser)');
+      await sendTelegramNotify('refresh_token is expired or invalid. Run the OAuth flow again (authorize in a browser).');
     }
 
     throw error;
@@ -152,7 +155,7 @@ export const getVehicleData = async (): Promise<any> => {
     const response = await axios.get(teslaProxyDomain('vehicle_data'), getAuthorHeader(currentAccessToken));
     return response.data;
   } catch (error: any) {
-    console.error('Error getting vehicle data:', error.response);
+    console.error('Error getting vehicle data:', describeError(error));
     return null;
   }
 };
@@ -162,7 +165,7 @@ export const wakeUp = async (): Promise<any> => {
     const response = await axios.post(teslaProxyDomain('wake_up'), {}, getAuthorHeader(currentAccessToken));
     return response.data;
   } catch (error: any) {
-    console.error('Error flashing lights:', error.response?.data || error.message);
+    console.error('Error flashing lights:', describeError(error));
     throw error;
   }
 };
@@ -170,10 +173,10 @@ export const wakeUp = async (): Promise<any> => {
 //https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands
 export const setChargeCurrent = async (amps: number): Promise<boolean> => {
   try {
-    const response = await axios.post(teslaProxyDomain('command/set_charging_amps'), { charging_amps: amps }, getAuthorHeader(currentAccessToken));
+    const response = await axios.post(teslaProxyDomain('command/set_charging_amps'), { charging_amps: amps }, { ...getAuthorHeader(currentAccessToken), timeout: FLEET_TIMEOUT_MS });
     return response.data.response.result;
   } catch (error: any) {
-    console.error('Error setting amps:', error.response?.data || error.message);
+    console.error('Error setting amps:', describeError(error));
     throw error;
   }
 };
@@ -183,7 +186,7 @@ export const startCharged = async (): Promise<boolean> => {
     const response = await axios.post(teslaProxyDomain('command/charge_start'), {}, getAuthorHeader(currentAccessToken));
     return response.data.response.result;
   } catch (error: any) {
-    console.error('Error setting amps:', error.response?.data || error.message);
+    console.error('Error setting amps:', describeError(error));
     throw error;
   }
 };
@@ -193,7 +196,7 @@ export const stopCharged = async (): Promise<boolean> => {
     const response = await axios.post(teslaProxyDomain('command/charge_stop'), {}, getAuthorHeader(currentAccessToken));
     return response.data.response.result;
   } catch (error: any) {
-    console.error('Error setting amps:', error.response?.data || error.message);
+    console.error('Error setting amps:', describeError(error));
     throw error;
   }
 };
@@ -203,7 +206,7 @@ export const actuateTrunk = async (trunk: 'front' | 'rear'): Promise<boolean> =>
     const response = await axios.post(teslaProxyDomain('command/actuate_trunk'), { which_trunk: trunk }, getAuthorHeader(currentAccessToken));
     return response.data.response.result;
   } catch (error: any) {
-    console.error('Error setting amps:', error.response?.data || error.message);
+    console.error('Error setting amps:', describeError(error));
     throw error;
   }
 };
@@ -213,7 +216,7 @@ export const flashLights = async (): Promise<boolean> => {
     const { data } = await axios.post(teslaProxyDomain('command/flash_lights'), {}, getAuthorHeader(currentAccessToken));
     return data.response?.result;
   } catch (error: any) {
-    console.error('Error flashing lights:', error.response?.data || error.message);
+    console.error('Error flashing lights:', describeError(error));
     throw error;
   }
 };

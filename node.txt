@@ -29,3 +29,5 @@ curl --request POST --header 'Authorization: Bearer *******' \
   --header 'Content-Type: application/json' \
   --data '{"charging_amps": 20}' \
   'https://192.168.137.21:4443/api/1/vehicles/<MY VIN>/command/set_charging_amps' --insecure | jq
+
+

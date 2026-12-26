@@ -1,0 +1,189 @@
+import { t } from './i18n.svelte';
+import type { HistoryPoint } from '../../src/services/History';
+import type { AutoState } from '../../src/types/AutoState';
+import type { Settings } from '../../src/types/Settings';
+
+export type { HistoryPoint, Settings };
+export interface LogEntry {
+  id: number;
+  time: number;
+  level: 'info' | 'warn' | 'error';
+  text: string;
+}
+export interface Status {
+  time: number;
+  uptimeS: number;
+  mqttConnected: boolean;
+  socketConnected: boolean;
+  inverter: { gridKw: number | null; pvKw: number | null; state: Record<string, unknown>; device: Record<string, unknown>; at: number } | null;
+  battery: { soc: number | null; powerW: number | null; isDischarging: boolean; state: Record<string, unknown>; device: Record<string, unknown>; at: number } | null;
+  maxSky: { values: Record<string, number | string>; at: number } | null;
+  powerBackup: { ac: Record<string, unknown>; charger: Record<string, unknown>; at: number } | null;
+  car: {
+    name: string;
+    status: string;
+    soc: number;
+    chargeLimit: number;
+    rangeKm: number;
+    distanceFromHomeKm: number | null;
+    remainingTime: string;
+    insideC: number;
+    outsideC: number;
+    mileageKm: number;
+    isLocked: boolean;
+    version: string;
+    lat: number | null;
+    lng: number | null;
+    speedKmh: number | null;
+    road: string;
+    atHome: boolean;
+    chargerPower: string;
+    charged: string;
+    finishTime: string;
+    at: number;
+  } | null;
+  charger: {
+    charging: boolean;
+    amps: number | null;
+    volts: number | null;
+    status: string;
+    isMobileCharger: boolean;
+    connected: boolean;
+    hz: number | null;
+    sessionWh: number | null;
+    sessionS: number | null;
+    handleC: number | null;
+    boardC: number | null;
+    uptimeS: number | null;
+    alerts: number;
+    at: number;
+  } | null;
+  auto: AutoState | null;
+  commands: { used: number; limit: number; reserved: number };
+  settings: Settings;
+  settingsError: string | null;
+  loginRequired: boolean;
+}
+
+const MAX_LOGS = 1000;
+
+export const bridge = $state({
+  session: 'checking' as 'checking' | 'out' | 'in',
+  connected: false,
+  status: null as Status | null,
+  clockOffset: 0, // server time minus browser time
+});
+export const logStore = $state({ entries: [] as LogEntry[] });
+
+let source: EventSource | null = null;
+
+const disconnect = () => {
+  source?.close();
+  source = null;
+  bridge.connected = false;
+};
+
+const connect = () => {
+  disconnect();
+  source = new EventSource('/api/events');
+  source.addEventListener('open', () => (bridge.connected = true));
+  source.addEventListener('status', (event) => {
+    const status = JSON.parse(event.data) as Status;
+    bridge.clockOffset = status.time - Date.now();
+    bridge.status = status;
+  });
+  source.addEventListener('logs', (event) => {
+    const incoming = JSON.parse(event.data) as LogEntry[];
+    const last = logStore.entries.at(-1);
+    // A lower id means the bridge restarted and is numbering from the beginning.
+    const restarted = !!last && incoming[0].id <= last.id;
+    logStore.entries = (restarted ? incoming : [...logStore.entries, ...incoming]).slice(-MAX_LOGS);
+  });
+  source.addEventListener('error', () => {
+    bridge.connected = false;
+    // EventSource stops for good on an HTTP error, such as an expired session.
+    if (source?.readyState === EventSource.CLOSED) setTimeout(checkSession, 3000);
+  });
+};
+
+const request = async (method: string, url: string, body?: unknown): Promise<Response> => {
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 401 && url !== '/api/login') {
+    disconnect();
+    bridge.session = 'out';
+  }
+  return response;
+};
+
+export const checkSession = async (): Promise<void> => {
+  try {
+    const response = await request('GET', '/api/status');
+    if (response.status === 401) return;
+    if (!response.ok) throw new Error();
+    bridge.status = await response.json();
+    bridge.session = 'in';
+    connect();
+  } catch {
+    setTimeout(checkSession, 3000);
+  }
+};
+
+export const clearLogs = async (): Promise<boolean> => {
+  try {
+    const response = await request('DELETE', '/api/logs');
+    if (response.ok) logStore.entries = [];
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+
+export const loadHistory = async (): Promise<HistoryPoint[] | null> => {
+  try {
+    const response = await request('GET', '/api/history');
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+};
+
+// Returns an error message, or null on success.
+export const login = async (password: string): Promise<string | null> => {
+  try {
+    const response = await request('POST', '/api/login', { password });
+    if (response.ok) {
+      await checkSession();
+      return null;
+    }
+    return response.status === 429 ? t('Too many attempts. Wait 1 minute and try again.') : t('Wrong password');
+  } catch {
+    return t('Cannot reach the bridge');
+  }
+};
+
+export const logout = async (): Promise<void> => {
+  try {
+    await request('POST', '/api/logout');
+  } finally {
+    disconnect();
+    logStore.entries = [];
+    bridge.status = null;
+    bridge.session = 'out';
+  }
+};
+
+export const saveSettings = async (patch: Partial<Settings>): Promise<string | null> => {
+  try {
+    const response = await request('PATCH', '/api/settings', patch);
+    const body = await response.json();
+    if (!response.ok) return body.error ?? t('Could not save');
+    if (bridge.status) bridge.status.settings = body;
+    return null;
+  } catch {
+    return t('Cannot reach the bridge');
+  }
+};

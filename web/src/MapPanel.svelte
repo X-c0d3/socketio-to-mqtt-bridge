@@ -1,0 +1,167 @@
+<script lang="ts">
+  import L from 'leaflet';
+  import 'leaflet/dist/leaflet.css';
+  import { untrack } from 'svelte';
+  import { linear } from 'svelte/easing';
+  import { prefersReducedMotion, Tween } from 'svelte/motion';
+  import { t } from './i18n.svelte';
+  import type { Status } from './bridge.svelte';
+  import { fixed, STALE_MS } from './format';
+
+  let { car, now }: { car: Status['car']; now: number } = $props();
+
+  const PIN = '<svg viewBox="0 0 34 44" aria-hidden="true"><path d="M17 43C17 43 32 27 32 16A15 15 0 0 0 2 16C2 27 17 43 17 43Z"/><circle cx="17" cy="16" r="5.500"/></svg>';
+  type Place = { lat: number; lng: number };
+  const JITTER_KM = 0.005; // GPS noise while parked
+  const JUMP_KM = 2; // farther than this is a gap in the data, not driving
+  // The tile servers need to see which site asks; the page itself sends no referrer.
+  const referrerPolicy = 'strict-origin-when-cross-origin';
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+
+  // Kept until the page is reloaded.
+  let view = $state<'satellite' | 'road'>('satellite');
+  let following = $state(true);
+  let container = $state<HTMLElement>();
+  let map = $state.raw<L.Map>();
+  let marker: L.Marker | undefined;
+  let zooming = false;
+  // The last known place stays visible while TeslaMate is unavailable.
+  let place = $state.raw<Place | null>(null);
+  let placedAt = 0;
+  const shown = new Tween<Place>({ lat: 0, lng: 0 }, { easing: linear });
+
+  const movedKm = (a: Place, b: Place) =>
+    Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180)) * 111.2;
+
+  const centre = () => {
+    if (!map || !marker || zooming) return;
+    const offset = map.latLngToContainerPoint(marker.getLatLng()).subtract(map.getSize().divideBy(2)).round();
+    if (offset.x || offset.y) map.panBy(offset, { animate: false });
+  };
+
+  $effect(() => {
+    if (!car || car.lat === null || car.lng === null) return;
+    const next = { lat: car.lat, lng: car.lng };
+    const { at, speedKmh } = car;
+    untrack(() => {
+      const moved = place ? movedKm(place, next) : Infinity;
+      if (moved === 0 || (!speedKmh && moved < JITTER_KM)) return;
+      // Glide for as long as the last update took to arrive, so that the car never stops between two.
+      const glide = moved < JUMP_KM && !prefersReducedMotion.current;
+      void shown.set(next, { duration: glide ? Math.min(8000, Math.max(1000, at - placedAt)) : 0 });
+      place = next;
+      placedAt = at;
+    });
+  });
+
+  const ready = $derived(place !== null);
+  $effect(() => {
+    if (!container || !ready) return;
+    const element = container;
+    const created = untrack(() => {
+      const start = shown.current;
+      // The wheel and a single finger scroll the page, not the map.
+      const instance = L.map(element, { center: start, zoom: 18, maxZoom: 19, scrollWheelZoom: false, dragging: !L.Browser.mobile, touchZoom: 'center', doubleClickZoom: 'center' });
+      instance.attributionControl.setPrefix(false);
+      marker = L.marker(start, { icon: L.divIcon({ className: 'car-pin', html: PIN, iconSize: [34, 44], iconAnchor: [17, 43] }), keyboard: false, interactive: false }).addTo(instance);
+      instance.on('dragstart', () => (following = false));
+      instance.on('zoomstart', () => (zooming = true));
+      instance.on('zoomend', () => {
+        zooming = false;
+        if (following) centre();
+      });
+      return instance;
+    });
+    map = created;
+    const resize = new ResizeObserver(() => {
+      created.invalidateSize({ animate: false });
+      if (following) centre();
+    });
+    resize.observe(element);
+    return () => {
+      resize.disconnect();
+      created.remove();
+      map = marker = undefined;
+    };
+  });
+  $effect(() => {
+    if (!map) return;
+    const layers = view === 'road'
+      ? [L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>' })]
+      : [
+          L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, referrerPolicy, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
+          // There are no road names beyond level 17, and enlarged ones are blurred.
+          L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 17, referrerPolicy }),
+        ];
+    for (const layer of layers) layer.addTo(map);
+    return () => layers.forEach((layer) => layer.remove());
+  });
+  $effect(() => {
+    const { lat, lng } = shown.current;
+    if (!map || !marker) return;
+    marker.setLatLng([lat, lng]);
+    if (following) centre();
+  });
+
+  const stale = $derived(!car || now - car.at >= STALE_MS);
+  const moving = $derived((car?.speedKmh ?? 0) > 0);
+  const label = $derived(
+    stale ? t('Last known position')
+      : moving ? `${t('Driving')} ${fixed(car?.speedKmh, 0)} km/h`
+        : car?.atHome ? t('Parked at home') : t('Parked'),
+  );
+  // The bridge measures distance only while the car moves, so show it only then.
+  const distance = $derived.by(() => {
+    const km = car?.distanceFromHomeKm ?? null;
+    if (stale || !moving || km === null) return '';
+    return km < 1 ? `${Math.round(km * 1000)} m` : `${fixed(km)} km`;
+  });
+  const link = $derived(place && `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`);
+</script>
+
+<section class="panel" aria-label={t('Car location')}>
+  <div class="top">
+    <h2>{t('Car location')}</h2>
+    {#if place}<p class="muted num">{label}{#if car?.road}{' · '}{car.road}{/if}</p>{/if}
+    {#if distance}<strong class="num"><span class="muted">{t('From home')}</span> {distance}</strong>{/if}
+    {#if link}<a href={link} target="_blank" rel="noreferrer">{t('Open map')}</a>{/if}
+  </div>
+  <div class="map">
+    {#if place}
+      <div class="canvas" role="group" aria-label={t('Map of the car')} bind:this={container}></div>
+      <div class="views" role="group" aria-label={t('Map view')}>
+        <button aria-pressed={view === 'satellite'} onclick={() => (view = 'satellite')}>{t('Satellite')}</button>
+        <button aria-pressed={view === 'road'} onclick={() => (view = 'road')}>{t('Road map')}</button>
+      </div>
+      {#if !following}<button class="follow" onclick={() => (following = true)}>{t('Follow the car')}</button>{/if}
+    {:else}
+      <p class="muted">{t('No position from TeslaMate yet')}</p>
+    {/if}
+  </div>
+</section>
+
+<style>
+  section { overflow: hidden; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: baseline; gap: .8rem; padding: .7rem 1.1rem; }
+  .top h2 { flex: none; }
+  .top p { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .88rem; }
+  strong { flex: none; font-weight: 600; }
+  strong span { font-size: .88rem; font-weight: 400; }
+  a { flex: none; margin-left: auto; color: var(--text); font-size: .88rem; }
+  .map { position: relative; flex: 1; min-height: 18rem; display: grid; background: var(--raised); }
+  .map p { place-self: center; font-size: .9rem; }
+  /* Keeps Leaflet's high layers below the header's cards. */
+  .map { isolation: isolate; }
+  .canvas { position: absolute; inset: 0; background: var(--raised); font: inherit; }
+  .canvas :global(.car-pin path) { fill: var(--g-red); stroke: #fff; stroke-width: 2; }
+  .canvas :global(.car-pin circle) { fill: #fff; }
+  .canvas :global(.car-pin svg) { display: block; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .5)); }
+  .canvas :global(.leaflet-bar a) { background: var(--panel); color: var(--text); border-color: var(--line); }
+  .canvas :global(.leaflet-control-attribution) { background: rgb(0 0 0 / .55); color: #ddd; font-size: .68rem; }
+  .canvas :global(.leaflet-control-attribution a) { color: #fff; }
+  .follow { position: absolute; bottom: 1.6rem; left: 50%; translate: -50%; z-index: 1000; padding: .3rem .9rem; border-radius: 999px; background: var(--panel); font-size: .84rem; }
+  .views { position: absolute; top: .6rem; right: .6rem; z-index: 1000; display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+  .views button { border: 0; border-radius: 999px; padding: .2rem .7rem; background: none; color: var(--muted); font-size: .84rem; }
+  .views button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
+  @container (min-width: 1020px) { .map { min-height: 9rem; } }
+</style>

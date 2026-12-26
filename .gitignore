@@ -4,5 +4,6 @@ dist
 .env.local
 .DS_Store
 token.json
+data/settings.json
 data/osrm/
 data/osrm-bangkok/

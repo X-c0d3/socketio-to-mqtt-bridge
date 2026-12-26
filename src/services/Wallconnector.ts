@@ -6,6 +6,7 @@
 
 import axios from 'axios';
 import { AppConfig } from '../constants/Constants';
+import { describeError } from '../util/SafeError';
 
 const getWallConnector = async <T>(endpoint: string): Promise<T | null> => {
   try {
@@ -17,7 +18,7 @@ const getWallConnector = async <T>(endpoint: string): Promise<T | null> => {
     });
     return res.data;
   } catch (err) {
-    console.error(err);
+    console.error('Wall Connector request failed:', describeError(err));
     return null;
   }
 };

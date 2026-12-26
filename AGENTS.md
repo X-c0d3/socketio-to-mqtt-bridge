@@ -1,44 +1,46 @@
 # AGENTS GUIDE
-Purpose: give autonomous agents enough context to extend `mqtt-bridge` safely, consistently, and quickly.
+Purpose: give autonomous agents enough context to extend SolarFlow (package and container name `mqtt-bridge`) safely, consistently, and quickly.
 Keep environment secrets private, prefer deterministic commands, and document anything surprising.
 
 ## PROJECT ANALYSIS (2026-10-06)
-- This is a long-running TypeScript/CommonJS process, not an HTTP server. Socket.IO telemetry drives MQTT publishing and automatic Tesla charging-current commands.
-- Dependencies include Socket.IO client 2.x, MQTT 5.x, Axios, JSDOM, dotenv, fs-extra, and Nodemailer. Check protocol compatibility before upgrading Socket.IO.
+- This is a long-running TypeScript/CommonJS process, with an web UI (optional password) (Fastify API plus a Svelte page). Socket.IO telemetry drives MQTT publishing and automatic Tesla charging-current commands.
+- Dependencies include Socket.IO client 2.x, MQTT 5.x, Axios, JSDOM, dotenv, and fs-extra. Check protocol compatibility before upgrading Socket.IO.
 - TypeScript targets ES6 with `strict`, `esModuleInterop`, `resolveJsonModule`, and `skipLibCheck`; `rootDir` is the repository root, so the entrypoint compiles to `dist/src/index.js`.
-- Validation on this date: `npm run build` passed. No automated test runner, lint, formatter, or CI workflow is present. A successful build does not verify network integrations or charging safety.
+- `npm run build` and `npm test` (Node's built-in test runner with ts-node) are the available checks. No lint, formatter, or CI workflow is present. Neither check verifies network integrations or charging safety.
 - README currently contains video links and screenshots, not setup instructions or quota documentation. Use code and this guide for current behavior.
 - Existing local edits may be in progress. Inspect `git status --short` before editing and preserve them; this analysis updates documentation only.
 
 ## EVENT FLOW AND PAYLOAD CONTRACT
 1. Subscribe to `AppConfig.SOCKET_IO_EVENT`, sanitize `data.deviceName` by replacing non-alphanumeric characters with `_`, and skip missing device names.
-2. Only `Huawei_SUN2000_10K_LC0` receives Tesla enrichment. Fetch TeslaMate HTML and Wall Connector `vitals` sequentially, then attach `tesla.wallCharge`, `tesla.teslaMate`, and `tesla.fleetApiCounter`.
+2. Apply the per-device throttle first; suppressed events make no HTTP requests. Only `Huawei_SUN2000_10K_LC0` receives Tesla enrichment: `TeslaSnapshot.ts` fetches TeslaMate and Wall Connector `vitals` in parallel (single-flight), then `tesla.wallCharge`, `tesla.teslaMate`, and `tesla.fleetApiCounter` are attached.
 3. For a charging Tesla with an open Wall Connector contactor, synthesize charging state and estimate mobile-charger current from TeslaMate kW using 230V. Both service results must exist for this fallback.
-4. Store the latest payload, then apply the per-device publish throttle. Enrichment happens before the throttle, so throttled inverter events still make HTTP requests.
+4. The publish waits at most 2.5s for Tesla data and 1s for charging control, then uses the latest snapshot/counter. Control is skipped when the snapshot is older than 15s. Errors in enrichment or battery handling are logged and the payload is still published.
 5. `LVTOPSUN_BATTERY` updates shared discharge power from `abs(deviceState.energy)` when discharging below 90% SOC. For finite numeric SOC within 0-100, notify once below `LOW_BATTERY_SOC_THRESHOLD` (currently 25% in `src/index.ts`); re-arm at or above that threshold. Notification state is per-device and in memory, so midnight does not reset it, but a process restart does. Repeated crossings around the threshold can generate new alerts.
+   - `ChargeCompleteNotifier.ts` sends one Telegram message when charging has stopped for 60s at the car's own charge limit (TeslaMate `charge_limit`, 1% tolerance), at home or away and in both charge modes. It must see charging first, so a restart next to a full car is silent; driving, a changed limit, or a 5% drop re-arms it.
 6. Run solar charging control for the Huawei device unless TeslaMate indicates charging away from home, then publish JSON with QoS 1 and retain enabled.
 - Required telemetry fields include `deviceName`, inverter `deviceState.grid_power` / `pv_power` (treated as kW), and battery `deviceState.isDischarging` / `soc` / `energy` (energy is treated as W in control). Verify upstream units before changing calculations.
 - Throttling is event-driven, not a trailing-edge debounce: there is no timer to publish the final suppressed payload. Publish timestamps are recorded after processing, without waiting for publish acknowledgement.
 
 ## CHARGING POLICY AS IMPLEMENTED
 - Control is called by telemetry, not an interval. State is module-scoped and assumes one vehicle/inverter.
-- Minimum current is 8A on Bangkok weekdays and 10A on weekends. Maximum is 13A for detected mobile charging and 16A otherwise; older comments and initial variable values do not describe these effective limits.
+- `chargeMode` in `data/settings.json` selects the policy: `solar` (UI: Auto; default, the rules below) or `bypass` (no automatic commands; a non-null `bypassAmps` is sent once while charging, with at most 3 attempts, counted toward the quota). By user decision, the UI sends the slider value on switching to Bypass and 0.8s after the slider rests. Every mode switch asks for confirmation; the slider does not. No command is sent when the car already charges at that value, unless another value was sent within `adjustDelay` (the reading may be old). By user decision, this switch affects only Tesla charging commands; do not add switches that stop telemetry, MQTT publishing, or notifications.
+- After a bypass that sent more than `maxAmps`, solar sends `maxAmps` once when charging, even outside the charge window. This pending restore is in memory and is lost on restart.
+- Default minimum current is 5A on Bangkok weekdays and 10A on weekends; the `minimizeGrid` setting makes it 5A on any day. Default maximum is 13A for detected mobile charging and 16A otherwise.
 - First control call loads persisted Fleet state, synchronizes current, sends a notification, and returns without issuing a command.
-- Samples use `max(abs(grid_power) * 1000, batteryDischargePower)`. Grid sign is discarded; do not interpret this as measured signed solar surplus.
-- After the adjustment delay, commands require current >=5A, a closed contactor, positive PV, the charge window, enough samples, changed amps, and remaining quota. SOC/charge limit are logged, not additional stop conditions.
-- Import above the threshold reduces current by 1-6A depending on magnitude; average power below the zero threshold increases it by 1A. Values are clamped to effective limits.
-- `MAX_DAILY_COMMANDS` is 330 in `ChargeControl.ts`; pricing comments are historical assumptions, not verified current Tesla pricing. This quota gates only the controller's `setCurrent`, not every exported Fleet command.
-- Current config defaults: `DEBOUNCE_MS=3000`, `ADJUST_DELAY=40000` (milliseconds), `GRID_AVG_SAMPLES=10`, `IMPORT_THRESHOLD=130`, `ZERO_THRESHOLD=65` (watts), `CHARGE_HOUR_START=10`, `CHARGE_HOUR_END=16`, `HOME_RADIUS_KM=0.2`.
+- Samples use `max(import power, batteryDischargePower)`. `grid_power` is negative when importing and positive when exporting (confirmed 2026-12-26 against Home Assistant); exporting counts as zero import, so it raises the current. The inverter's own `load_power` adds the signed grid value, so it is too low while importing; the UI uses PV minus grid instead.
+- After the adjustment delay, commands require current >=1A (readings below 5A count as 5A), a closed contactor, positive PV, the charge window, enough samples, changed amps, and remaining quota. SOC/charge limit are logged, not additional stop conditions.
+- Average import above `importThreshold` lowers current by the whole excess at once (excess / volts, using the lower of the full and the most recent third of the average, at least 1A); while battery charging minus import exceeds `batteryChargeThreshold`, the limit is 1A higher (hysteresis, so that a raise near the threshold is not undone). Three readings in a row more than 2A above the threshold lower it without the full average (`checkHeavyLoad`); if the house load itself rose, the earlier amps are restored in one command when it ends, otherwise (a cloud) raises stay 1A. `adjustDelay` applies to all of these. Import below `zeroThreshold`, or average LVTOPSUN charging power minus average import above `batteryChargeThreshold` (default 500W), raises it by 1A. User goal: solar charging with minimal grid import, within a hard limit of 330 free Fleet API commands per day. Samples are cleared after each command; a raise undone within 5 minutes pauses raises for 3-10 minutes (feed-in is off, so unused solar is lost); the last 30 commands (10% of a smaller limit) are reserved for lowering.
+- The daily limit is the `maxDailyCommands` setting (default 330 in `Settings.ts`; the UI asks before saving more); pricing comments are historical assumptions, not verified current Tesla pricing. Reaching the limit sends one Telegram message. This quota gates only the controller, not every exported Fleet command.
+- Charging settings and `publishInterval` are not environment variables: defaults are in `src/services/Settings.ts` (hours 9-17, `importThreshold` 130 W, `zeroThreshold` 80 W, `adjustDelay` 40000 ms, `gridAvgSamples` 15) and changes in `data/settings.json`. Environment default: `HOME_RADIUS_KM=0.2`.
 
 ## KNOWN LIMITATIONS TO ACCOUNT FOR
-- Async Socket.IO callbacks can overlap; there is no per-device processing lock or outer handler catch. Shared control state, command quota checks, and publish throttling can race.
-- Tesla services return `null` on fetch failures, but charging destructures nested values and catches resulting errors. Invalid `HOME_LOCATION` can throw outside that control catch. Missing/zero coordinates currently make `isAtHome` return true.
+- Control passes are single-flight, but token file writes and token refreshes are not locked across callers.
+- Tesla services return `null` on fetch failures, which skips charging control. Missing/zero coordinates currently make `isAtHome` return true.
 - `getValidToken` uses a flag to prevent duplicate refreshes, but concurrent callers do not await the active refresh and may receive the previous token. Token writes are read/modify/write operations without a lock or atomic replacement.
-- Refresh logs a raw refresh token in `TeslaFleetApi.ts`; remove/redact that log when working on token handling. Never copy token values into documentation or diagnostics.
+- Axios errors contain request secrets. Log them only through `describeError` (`src/util/SafeError.ts`), and never copy token values into documentation or diagnostics.
 - Fleet sets a global Axios HTTPS agent with `rejectUnauthorized: false`; importing it affects other Axios consumers too. Do not propagate this TLS bypass into new code.
-- The controller increments its in-memory counter before the command but persists it only on success. Failed attempts may be forgotten after restart. Daily reset uses host-local dates, and its running flag is cleared only after later charging/window checks.
-- Notifications announce a charging change before the API result. Telegram/LINE catch and log Axios errors; raw error objects can contain credentials. Log sanitized context in new code.
-- `EmailService.ts` has hardcoded SMTP credentials and sender, reads only SMTP host/port from env, and is not imported by the bridge. Treat embedded credentials as sensitive, regardless of whether they appear to be examples; never reproduce or use them.
+- The command counter is saved before each command, so failed attempts count. It is per installation. Daily reset uses host-local dates.
+- Notifications announce a charging change before the API result.
 - Config is not validated at startup; numeric env values may become NaN or invalid sample counts. Validate inputs when extending configuration.
 - Shutdown handles SIGINT only, immediately exits, and does not await MQTT flushing or in-flight commands; SIGTERM is not handled.
 - No `.dockerignore` exists. `COPY . .` can put local env/token files into builder layers. `.gitignore` ignores `.env.local` and `token.json`, but not all `.env*` files.
@@ -46,10 +48,11 @@ Keep environment secrets private, prefer deterministic commands, and document an
 ## BUILD / LINT / TEST COMMANDS
 - Install dependencies: `npm install`
 - Start in watch mode (ts-node + nodemon): `npm start`
-- Production build: `npm run build` (outputs to `dist/` per `tsconfig.json`)
+- Production build: `npm run build` (`build:server` to `dist/src`, `build:web` to `dist/web`)
+- Type-check the web UI: `npm run check:web`; web dev server with API proxy: `npm run dev:web`
 - Run compiled app locally: `node dist/src/index.js`
-- Run placeholder tests: `npm test` (currently exits with code 1 because tests are not defined—create Jest/Vitest suites before relying on this)
-- Run a single future test: `npm test -- path/to/spec.ts` once a real runner is wired up; prefer colocated test files under `src/**/*.spec.ts`
+- Run tests: `npm test` (runs every `src/**/*.spec.ts`; specs are excluded from the build and must not import modules that load env or call networks)
+- Run a single test: `node --require ts-node/register --test path/to/file.spec.ts`
 - Formatters/lints are not configured; if you introduce ESLint/Prettier add scripts named `lint` / `format` and document their usage here.
 - Docker build: `docker build -t mqtt-bridge .`
 - Docker Compose (mounts persistent token): `docker compose up --build`
@@ -64,9 +67,20 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Never commit `.env*` or `data/token.json`. Compose has an active `env_file: .env.local` and a commented configuration containing credential-like values; never assume these are fake or reuse them.
 - Persisted Fleet fields include `access_token`, `refresh_token`, `expires_at` (epoch milliseconds), `dailyCounter`, and `lastUpdate` (ISO date); refresh also writes `expires_in` and `id_token`. Do not open real token files for routine analysis/tests.
 - MQTT topics follow `MQTT_TOPIC_BASE/${deviceKey}/state`; publishing is active with `{ qos: 1, retain: true }` in `src/index.ts`.
-- `DEBOUNCE_MS` (default 3000) throttles per-device MQTT publishes.
+- The `publishInterval` setting (default 3000 ms) throttles per-device MQTT publishes, and with them the pace of the charging samples.
+
+- Runtime settings: optional `data/settings.json` overrides the defaults and is re-read when changed, no restart needed. An invalid edit keeps the previous settings; an invalid file at startup means bypass. See README.
+
+- Web UI: `WEB_PASSWORD` (optional; unset means no login and local host names only, by user decision; shorter than 8 characters keeps the UI off) and `WEB_PORT` (default 3080). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
 
 ## REPO LAYOUT REFERENCE
+- `web/`: Svelte page, built by Vite into `dist/web`. `src/web/`: Fastify server, login, settings API, and the `/api/events` stream (status and logs).
+- The web UI is in English (default) and Thai: write `t('English text')` and add the Thai text to `web/src/th.ts` (`npm run check:web` reports a missing one). The choice is the only thing kept in browser storage. Logs, notifications, and server errors are English.
+- `web/src/AutoStatus.svelte`: header icon for what Auto is waiting for, from `getAutoState` in `ChargeController.ts` (display only).
+- `web/src/LinkStatus.svelte`: connection list in the header; pointing at (or tapping) a device shows its live details from the status stream.
+- MaxSky (DC-coupled solar charger with two PV inputs) does not come through Socket.IO: `src/index.ts` subscribes read-only to `${MQTT_TOPIC_BASE}/SOLAR_OF_THINGS/state` and `MaxSky.ts` parses it, for the web UI only. It feeds panel plus battery power (rated 5kW) into the Huawei PV2 input, so Huawei `pv_power` includes battery discharge; the UI therefore prefers MaxSky `pv_total_power` as solar power. Control still uses the inverter values. `PowerBackup` is a different device (header entry "OffGrid").
+- `web/src/MapPanel.svelte`: Leaflet map of the TeslaMate position, with Esri satellite and OpenStreetMap road tiles (no API key). The pin glides between positions for as long as the last update took; jumps over 2km are immediate. Dragging stops following until "Follow the car". A new tile host must be added to the CSP in `src/web/Server.ts`, and tiles need `referrerPolicy` because the page sends no referrer.
+- `src/services/BridgeStatus.ts`: status shown in the UI; `src/services/History.ts`: 24-hour in-memory chart data; `src/util/LogBuffer.ts`: captured console output with secret redaction. `src/util/CaptureConsole.ts` must stay the first import in `src/index.ts`.
 - `src/index.ts`: MQTT + Socket.IO bridge entrypoint.
 - `src/constants/Constants.ts`: env loader and `AppConfig` definition.
 - `src/services/Wallconnector.ts`: pulls Wall Connector vitals.
@@ -74,7 +88,8 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - TeslaMate `distanceFromHomeKm` retains its last in-memory distance without any calculation or OSRM call when parked or speed is unavailable (null until first valid moving result after restart); only finite `speed > 0` prefers OSRM road distance (meters converted to kilometers), falling back to `getDistanceFromHomeKm` on timeout, errors, missing routes, or unavailable road coverage. `OSRM_URL` defaults to `http://localhost:3002`, timeout to 2000ms, and maximum snapping distance to 200m (`OSRM_MAX_SNAP_DISTANCE_METERS`). This snapping limit detects unavailable coverage, not an exact map polygon: points near an extract boundary may still snap inside. Invalid coordinates preserve the cached distance, initially null. Other telemetry and lat/lng continue updating. Preserve existing `parseLocation` behavior for lat/lng consumers.
 - `src/services/ChargeControl.ts`: solar-aware charging logic with Fleet API throttling.
 - `src/services/TeslaFleetApi.ts`: OAuth/token lifecycle + vehicle commands.
-- `src/services/EmailService.ts`: standalone Nodemailer helper, currently unused by the entrypoint; see credential limitation above.
+- `src/services/ChargeController.ts`: charging modes and logic with injected dependencies (testable without network or env); `ChargeControl.ts` wires the real services.
+- `src/services/SettingsStore.ts` / `Settings.ts`: validated runtime settings and their defaults; `src/services/TeslaSnapshot.ts`: shared Tesla data refresh.
 - `src/util/*.ts`: cross-cutting helpers (timezones, notifications, filesystem).
 - `src/types/*.ts`: domain types for Tesla data structures.
 - `Dockerfile`, `Dockerfile_ARM`, `docker-compose.yml`: packaging/deployment scaffolding.
@@ -121,7 +136,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Use `console.error` for unexpected failures, `console.warn` for transient config issues, `console.log` for normal flow.
 
 ## ASYNC, TIMERS, AND STATE
-- Keep configurable timing/sample defaults in `AppConfig` (`src/constants/Constants.ts`); charging logic consumes `ADJUST_DELAY` and `GRID_AVG_SAMPLES` there.
+- Keep charging timing/sample defaults in `src/services/Settings.ts`; `AppConfig` (`src/constants/Constants.ts`) is for connections, credentials, and other per-installation values.
 - Store mutable shared state at module scope only when absolutely needed (e.g., `lastPublishTime`); otherwise pass explicitly.
 - Always clear intervals/timeouts on shutdown hooks if you add new ones; `process.on('SIGINT')` already tears down MQTT/Socket trains.
 
@@ -134,7 +149,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 ## TESLA FLEET API SAFETY
 - Never log raw tokens; redact to last 4 chars if debugging.
 - Preserve duplicate-refresh prevention in `getValidToken`; account for the current lack of waiting by concurrent callers when adding token consumers.
-- Respect `MAX_DAILY_COMMANDS`; update both constant + README comments if economic limits change.
+- Respect the `maxDailyCommands` setting; update its default and the README if economic limits change.
 - Persist every counter mutation through `updateCommandCounter` to keep the on-disk state canonical.
 
 ## TELEGRAM / LINE NOTIFY
@@ -150,15 +165,14 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - OSRM Compose caps preparation memory at `1g` (`OSRM_PREPARE_MEMORY_LIMIT`) and serving at `512m` (`OSRM_MEMORY_LIMIT`), with no additional swap allowance. These caps may cause OOM on Thailand data; prepare on a larger host if needed and measure runtime needs. See README.
 - Base images: Node 20 Alpine for x86/ARM; keep dependency parity when adding OS packages.
 - Production containers should run `node dist/src/index.js`; never rely on `ts-node` in final images.
-- Compose binds `./data/token.json`; if you restructure secrets, update `docker-compose.yml` and this file.
+- Compose binds the whole `./data` directory (`token.json`, `settings.json`); settings are replaced by rename, which does not work on a single-file mount.
 - Both Dockerfiles are multi-stage but currently copy all builder `node_modules`, including dev dependencies; production pruning is not implemented.
-- x86 uses `/usr/src/app`, ARM uses `/app`; match token mounts to the selected image working directory. Compose currently builds `Dockerfile` and mounts the token under `/usr/src/app/data/token.json`.
+- x86 uses `/usr/src/app`, ARM uses `/app`; match token mounts to the selected image working directory. Compose currently builds `Dockerfile` and mounts `./data` at `/usr/src/app/data`.
 - x86 installs openssl, busybox-extras, and curl in the builder only; ARM does not. Neither final stage receives those builder OS packages.
 - Do not run `npm start`, the compiled app, or Compose as a routine documentation/build check: they connect to configured services and may publish telemetry, send notifications, refresh tokens, or change charging current.
 
 ## TESTING STRATEGY (FUTURE-PROOFING)
-- No automated tests exist yet; introduce a runner (Jest or Vitest) under `npm test` before expecting CI reliability.
-- For single test debugging once Jest is configured, use `npm test -- path/to/file.spec.ts --testNamePattern="name"`.
+- Tests cover charging decisions, modes, and settings. Socket.IO, MQTT, and Tesla integrations have no committed tests.
 - Favor integration tests that simulate Socket.IO payloads and assert MQTT publishes.
 - Mock Tesla APIs with adapters so tokens are never touched during unit tests.
 

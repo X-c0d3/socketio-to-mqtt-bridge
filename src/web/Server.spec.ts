@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { History } from '../services/History';
+import { SettingsStore } from '../services/SettingsStore';
+import { LogBuffer, redactSecrets } from '../util/LogBuffer';
+import { Auth } from './Auth';
+import { createWebServer } from './Server';
+
+const PASSWORD = 'correct-horse';
+
+const setup = async (password: string | undefined = PASSWORD) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'));
+  fs.writeFileSync(path.join(dir, 'index.html'), '<h1>ui</h1>');
+  const settings = new SettingsStore(path.join(dir, 'data', 'settings.json'), {
+    chargeMode: 'solar', bypassAmps: null,
+    minAmpsWeekday: 5, minAmpsWeekend: 10, minimizeGrid: false, maxAmps: 16, maxAmpsMobile: 13,
+    chargeHourStart: 9, chargeHourEnd: 16, importThreshold: 130, zeroThreshold: 65, batteryChargeThreshold: 1000,
+    adjustDelay: 40000, gridAvgSamples: 10, maxDailyCommands: 330, publishInterval: 3000,
+  });
+  const logs = new LogBuffer();
+  const state = { chargeRequests: 0 };
+  const app = await createWebServer({
+    password: password || undefined, staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
+    getStatus: () => ({ settings: settings.get() }),
+    getHistory: () => [],
+    onChargeRequest: () => { state.chargeRequests++; },
+  });
+  const login = async () => {
+    const response = await app.inject({ method: 'POST', url: '/api/login', payload: { password: PASSWORD } });
+    return `${response.cookies[0].name}=${response.cookies[0].value}`;
+  };
+  return { app, settings, logs, state, login };
+};
+
+test('API needs a login; the page itself does not', async () => {
+  const { app, settings } = await setup();
+  assert.equal((await app.inject('/')).statusCode, 200);
+  for (const url of ['/api/status', '/api/history', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
+  const patch = await app.inject({ method: 'PATCH', url: '/api/settings', payload: { chargeMode: 'bypass' } });
+  assert.equal(patch.statusCode, 401);
+  assert.equal(settings.get().chargeMode, 'solar');
+  await app.close();
+});
+
+test('without a password the UI is open, but only through local addresses', async () => {
+  const { app, settings } = await setup('');
+  const patch = (host: string, origin: string) => app.inject({ method: 'PATCH', url: '/api/settings', payload: { chargeMode: 'bypass' }, headers: { host, origin } });
+  assert.equal((await patch('evil.example', 'http://evil.example')).statusCode, 403);
+  assert.equal((await patch('192.168.1.5:3080', 'http://evil.example')).statusCode, 403);
+  assert.equal(settings.get().chargeMode, 'solar');
+  for (const host of ['192.168.1.5:3080', 'localhost:3080', 'raspberrypi.local:3080', '[::1]:3080']) {
+    const response = await app.inject({ url: '/api/status', headers: { host } });
+    assert.equal(response.statusCode, 200, host);
+    assert.equal(response.json().loginRequired, false);
+  }
+  assert.equal((await patch('192.168.1.5:3080', 'http://192.168.1.5:3080')).statusCode, 200);
+  assert.equal(settings.get().chargeMode, 'bypass');
+  await app.close();
+});
+
+test('settings are validated and charge requests re-arm the controller', async () => {
+  const { app, settings, state, login } = await setup();
+  const cookie = await login();
+  const patch = (payload: any, headers = {}) => app.inject({ method: 'PATCH', url: '/api/settings', payload, headers: { cookie, ...headers } });
+  assert.equal((await patch({ chargeMode: 'bypass', bypassAmps: 20 })).statusCode, 200);
+  assert.equal(settings.get().bypassAmps, 20);
+  assert.equal((await patch({ maxAmps: 15 })).statusCode, 200);
+  assert.equal(state.chargeRequests, 1);
+  assert.equal((await patch({ bypassAmps: 99 })).statusCode, 400);
+  assert.equal((await patch([])).statusCode, 400);
+  assert.equal((await patch({ chargeMode: 'solar' }, { origin: 'http://evil.example' })).statusCode, 403);
+  assert.equal((await patch('{"chargeMode":"solar"}', { 'content-type': 'text/plain' })).statusCode, 415);
+  assert.equal(settings.get().chargeMode, 'bypass');
+  await app.close();
+});
+
+test('login locks after repeated failures and sessions end on logout', async () => {
+  let now = 0;
+  const auth = new Auth(PASSWORD, () => now);
+  for (let i = 0; i < 5; i++) assert.deepEqual(auth.login('nope', 'a'), { error: 'wrong' });
+  assert.deepEqual(auth.login(PASSWORD, 'a'), { error: 'locked' });
+  assert.ok('token' in auth.login(PASSWORD, 'b'));
+  now = 60000;
+  assert.ok('token' in auth.login(PASSWORD, 'a'));
+
+  const { app, login } = await setup();
+  const cookie = await login();
+  assert.equal((await app.inject({ url: '/api/status', headers: { cookie } })).statusCode, 200);
+  await app.inject({ method: 'POST', url: '/api/logout', headers: { cookie } });
+  assert.equal((await app.inject({ url: '/api/status', headers: { cookie } })).statusCode, 401);
+  await app.close();
+});
+
+test('event stream sends status, past logs, and new logs', async () => {
+  const { app, logs, login } = await setup();
+  const cookie = await login();
+  logs.add('info', ['before']);
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const response = await fetch(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}/api/events`, { headers: { cookie } });
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  const readUntil = async (part: string) => {
+    while (!text.includes(part)) {
+      const { value, done } = await reader.read();
+      assert.ok(!done, `stream ended before "${part}"`);
+      text += decoder.decode(value);
+    }
+  };
+  await readUntil('event: status');
+  await readUntil('before');
+  logs.add('error', ['after %s', 'connect']);
+  await readUntil('after connect');
+  await app.close();
+  for (let i = 0; i < 50 && logs.listenerCount('entry') > 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(logs.listenerCount('entry'), 0);
+});
+
+test('logs can be cleared, but only after login', async () => {
+  const { app, logs, login } = await setup();
+  logs.add('info', ['old']);
+  assert.equal((await app.inject({ method: 'DELETE', url: '/api/logs' })).statusCode, 401);
+  assert.equal(logs.since(0).length, 1);
+  assert.equal((await app.inject({ method: 'DELETE', url: '/api/logs', headers: { cookie: await login() } })).statusCode, 200);
+  assert.equal(logs.since(0).length, 0);
+  logs.add('info', ['new']);
+  assert.deepEqual(logs.since(1).map((entry) => entry.text), ['new']);
+  await app.close();
+});
+
+test('history keeps one point per minute for 24 hours', () => {
+  const history = new History();
+  for (let i = 0; i < 3000; i++) history.add({ at: i * 30000, pvKw: i, panelKw: null, gridKw: 0, carKw: 0 });
+  assert.equal(history.all().length, 1440);
+  assert.equal(history.all()[1439].at, 2998 * 30000);
+});
+
+test('log buffer is bounded and redacts secrets', () => {
+  const logs = new LogBuffer();
+  for (let i = 0; i < 1005; i++) logs.add('info', [i]);
+  assert.equal(logs.since(0).length, 1000);
+  logs.add('info', ['\x1b[2mdim\x1b[0m']);
+  assert.equal(logs.since(0)[999].text, 'dim');
+  assert.equal(redactSecrets('Bearer abc.def bot12:xy-z eyJab.cd.ef'), 'Bearer [REDACTED] bot[REDACTED] [REDACTED]');
+});

@@ -1,0 +1,172 @@
+import { EventEmitter } from 'events';
+import fs from 'fs';
+import { ServerResponse } from 'http';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
+import { SettingsStore } from '../services/SettingsStore';
+import { Settings } from '../types/Settings';
+import { LogBuffer, LogEntry } from '../util/LogBuffer';
+import { Auth } from './Auth';
+
+const COOKIE_NAME = 'mqtt_bridge_session';
+const MAX_STREAMS = 20;
+const MAX_STREAM_BACKLOG_BYTES = 1024 * 1024;
+const HEARTBEAT_MS = 20000;
+
+export interface WebServerOptions {
+  password?: string; // without one, anyone on the network can use the UI
+  staticDir: string;
+  settings: SettingsStore;
+  logs: LogBuffer;
+  statusEvents: EventEmitter;
+  getStatus: () => object;
+  getHistory: () => object[];
+  onChargeRequest: () => void;
+}
+
+const isSameOrigin = (request: FastifyRequest): boolean => {
+  const { origin, host } = request.headers;
+  if (!origin) return true; // non-browser client
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+};
+
+// Without a login, a public website could reach the bridge by pointing its own domain at a local
+// address (DNS rebinding). Accept only names that cannot be public domains.
+const isLocalHost = (host: string | undefined): boolean => {
+  const name = (host ?? '').replace(/:\d+$/, '').toLowerCase();
+  return /^\d+\.\d+\.\d+\.\d+$/.test(name) || /^\[[\da-f:.]+\]$/.test(name) || /^[\w-]+(\.(local|lan|home|internal|home\.arpa))?$/.test(name);
+};
+
+export const createWebServer = async (options: WebServerOptions): Promise<FastifyInstance> => {
+  const { settings, logs, statusEvents } = options;
+  const auth = options.password ? new Auth(options.password) : null;
+  const getStatus = () => ({ ...options.getStatus(), loginRequired: !!auth });
+  const isAllowed = (token: string) => !auth || auth.isValid(token);
+  const streams = new Map<ServerResponse, string>();
+  const app = Fastify({ bodyLimit: 16 * 1024, forceCloseConnections: true });
+  app.removeContentTypeParser('text/plain');
+  await app.register(cookie);
+
+  const tokenOf = (request: FastifyRequest): string => request.cookies[COOKIE_NAME] ?? '';
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.headers({
+      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    });
+    if (!auth && !isLocalHost(request.headers.host)) {
+      return reply.code(403).send({ error: 'Open this page by IP address or local name, or set WEB_PASSWORD' });
+    }
+    if (!request.url.startsWith('/api/')) return;
+    reply.header('Cache-Control', 'no-store');
+    if (request.method !== 'GET' && !isSameOrigin(request)) {
+      return reply.code(403).send({ error: 'Cross-origin request refused' });
+    }
+  });
+
+  // Applied to the matched route, so unusual URL spellings cannot bypass it.
+  const requireLogin = async (request: FastifyRequest, reply: any) => {
+    if (!isAllowed(tokenOf(request))) return reply.code(401).send({ error: 'Login required' });
+  };
+
+  app.post<{ Body: { password: string } }>('/api/login', {
+    schema: { body: { type: 'object', required: ['password'], properties: { password: { type: 'string', maxLength: 200 } } } },
+  }, async (request, reply) => {
+    if (!auth) return { ok: true };
+    const result = auth.login(request.body.password, request.ip);
+    if ('error' in result) {
+      console.warn(`⚠️ Web login failed from ${request.ip}`);
+      return reply.code(result.error === 'locked' ? 429 : 401).send({ error: result.error });
+    }
+    // Not marked Secure: the page is served over plain HTTP on the local network.
+    reply.setCookie(COOKIE_NAME, result.token, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 7 * 24 * 3600 });
+    return { ok: true };
+  });
+
+  app.post('/api/logout', { preHandler: requireLogin }, async (request, reply) => {
+    const token = tokenOf(request);
+    auth?.logout(token);
+    for (const [stream, owner] of streams) if (owner === token) stream.destroy();
+    reply.clearCookie(COOKIE_NAME, { path: '/' });
+    return { ok: true };
+  });
+
+  app.get('/api/status', { preHandler: requireLogin }, async () => getStatus());
+
+  app.get('/api/history', { preHandler: requireLogin }, async () => options.getHistory());
+
+  app.delete('/api/logs', { preHandler: requireLogin }, async () => {
+    logs.clear();
+    return { ok: true };
+  });
+
+  app.patch<{ Body: Partial<Settings> }>('/api/settings', { preHandler: requireLogin }, async (request, reply) => {
+    const patch = request.body;
+    if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
+      return reply.code(400).send({ error: 'Expected a JSON object' });
+    }
+    try {
+      const saved = settings.update(patch);
+      if ('chargeMode' in patch || 'bypassAmps' in patch) options.onChargeRequest();
+      console.log('Settings changed from the web:', JSON.stringify(patch));
+      statusEvents.emit('change');
+      return saved;
+    } catch (error: unknown) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+  });
+
+  app.get('/api/events', { preHandler: requireLogin }, async (request, reply) => {
+    if (streams.size >= MAX_STREAMS) return reply.code(503).send({ error: 'Too many open pages' });
+
+    const token = tokenOf(request);
+    const after = Number(request.headers['last-event-id'] ?? 0) || 0;
+    reply.hijack();
+    const stream = reply.raw;
+    stream.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    streams.set(stream, token);
+
+    const write = (chunk: string) => {
+      // Drop clients that stopped reading instead of buffering without limit.
+      if (stream.writableLength > MAX_STREAM_BACKLOG_BYTES || !isAllowed(token)) stream.destroy();
+      else stream.write(chunk);
+    };
+    const sendStatus = () => write(`event: status\ndata: ${JSON.stringify(getStatus())}\n\n`);
+    const sendLogs = (entries: LogEntry[]) => {
+      if (entries.length) write(`id: ${entries[entries.length - 1].id}\nevent: logs\ndata: ${JSON.stringify(entries)}\n\n`);
+    };
+    const onEntry = (entry: LogEntry) => sendLogs([entry]);
+
+    // Ids restart with the process, so an id from before a restart must not hide new entries.
+    const backlog = logs.since(0);
+    const newestId = backlog.length ? backlog[backlog.length - 1].id : 0;
+    write(`retry: 3000\n\n`);
+    sendStatus();
+    sendLogs(after > newestId ? backlog : logs.since(after));
+    logs.on('entry', onEntry);
+    statusEvents.on('change', sendStatus);
+    const heartbeat = setInterval(() => write(': ping\n\n'), HEARTBEAT_MS);
+
+    stream.on('error', () => undefined);
+    stream.on('close', () => {
+      clearInterval(heartbeat);
+      logs.off('entry', onEntry);
+      statusEvents.off('change', sendStatus);
+      streams.delete(stream);
+    });
+  });
+
+  if (fs.existsSync(options.staticDir)) {
+    await app.register(fastifyStatic, { root: options.staticDir });
+  } else {
+    app.get('/', async (_request, reply) => reply.code(503).send('Web UI is not built. Run npm run build.'));
+  }
+
+  return app;
+};

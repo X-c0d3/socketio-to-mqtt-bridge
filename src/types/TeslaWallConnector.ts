@@ -37,7 +37,7 @@ export interface TeslaWallConnectorVitals {
   evse_state: number;
   statusName: string;
 
-  current_alerts: number[]; // ปกติเป็น array ว่าง
+  current_alerts: number[]; // normally empty
   evse_not_ready_reasons: number[];
 }
 
