@@ -71,7 +71,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 - Runtime settings: optional `data/settings.json` overrides the defaults and is re-read when changed, no restart needed. An invalid edit keeps the previous settings; an invalid file at startup means bypass. See README.
 
-- Web UI: `WEB_PASSWORD` (optional; unset means no login and local host names only, by user decision; shorter than 8 characters keeps the UI off) and `WEB_PORT` (default 3080; Compose publishes it on host port 3003). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
+- Web UI: `WEB_PASSWORD` (optional; unset means no login and local host names only, by user decision; shorter than 8 characters keeps the UI off) and `WEB_PORT` (default 3080; Compose publishes it on host port 3004). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
 
 ## REPO LAYOUT REFERENCE
 - `web/`: Svelte page, built by Vite into `dist/web`. `src/web/`: Fastify server, login, settings API, and the `/api/events` stream (status and logs).

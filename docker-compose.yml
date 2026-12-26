@@ -12,7 +12,7 @@ services:
     environment:
       - NODE_ENV=production
     ports:
-      - "3003:3080"
+      - "3004:3080"
     volumes:
       # /app is the WORKDIR of both Dockerfiles; token.json and settings.json are kept here
       - ./data:/app/data

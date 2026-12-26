@@ -8,7 +8,7 @@ Home Assistant over MQTT. The package and container are named `solarflow`.
 ## Web UI
 
 The bridge serves a one-page dashboard (energy flow, charging, car, LVTOPSUN battery, Huawei inverter, 24-hour chart, settings, and live console logs) on port
-3080 (3003 with Docker Compose). It opens without a login by default, so anyone on your network can use it,
+3080 (3004 with Docker Compose). It opens without a login by default, so anyone on your network can use it,
 including sending charging commands. Do not expose the port to the internet.
 
 To require a login, set a password of at least 8 characters in `.env.local` (with Docker Compose: `.env`):
