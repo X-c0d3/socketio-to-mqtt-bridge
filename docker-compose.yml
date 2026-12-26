@@ -6,7 +6,7 @@ services:
       dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)
     # Credentials live in .env.local, which is not in git. .env only lists the names.
     env_file:
-      - .env.local
+      - .env
     environment:
       - NODE_ENV=production
     ports:
