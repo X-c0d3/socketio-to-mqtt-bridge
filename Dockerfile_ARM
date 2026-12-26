@@ -10,8 +10,10 @@ FROM arm64v8/node:20-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production
+ENV TZ=Asia/Bangkok
 
-# data/token.json should be volume-mapped in docker-compose.yml to persist token data
+# No .env here: docker-compose.yml passes the settings in when the container starts.
+# token.json and settings.json live in /app/data, mounted by docker-compose.yml.
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json

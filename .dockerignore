@@ -1,0 +1,15 @@
+# Installed and built inside the image
+node_modules
+dist
+
+# Credentials and saved data never go into the image
+.env*
+data
+
+# Not needed to build
+.git
+.DS_Store
+.vscode
+OSRM
+screenshot
+*.md
