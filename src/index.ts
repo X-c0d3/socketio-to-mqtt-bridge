@@ -12,6 +12,7 @@ import { AppConfig } from './constants/Constants';
 import { publishStatus, recordBattery, recordInverter, recordMaxSky, recordPowerBackup, setMqttConnected, setSocketConnected } from './services/BridgeStatus';
 import { createChargeCompleteNotifier } from './services/ChargeCompleteNotifier';
 import { getFleetApiCounter, solarChargingControl } from './services/ChargeControl';
+import { startDeviceWatch } from './services/DeviceWatch';
 import { createLowBatteryNotifier } from './services/LowBatteryNotifier';
 import { parseMaxSky } from './services/MaxSky';
 import { settingsStore } from './services/Settings';
@@ -170,9 +171,11 @@ socket.on(AppConfig.SOCKET_IO_EVENT || '', (data: any) => {
 });
 
 void startWebServer();
+const stopDeviceWatch = startDeviceWatch();
 
 // Graceful shutdown
 process.on('SIGINT', () => {
+  stopDeviceWatch();
   mqttClient.end();
   socket.disconnect();
   process.exit(0);

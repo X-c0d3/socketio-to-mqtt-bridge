@@ -37,6 +37,7 @@ export interface Status {
     speedKmh: number | null;
     road: string;
     atHome: boolean;
+    place: { road: string; near: string; area: string } | null;
     chargerPower: string;
     charged: string;
     finishTime: string;

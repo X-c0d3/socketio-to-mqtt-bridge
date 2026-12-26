@@ -3,20 +3,20 @@
   import type { Status } from './bridge.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import { power } from './energy';
-  import { dayTime, fixed, STALE_MS, uptime } from './format';
+  import { dayTime, fixed, SLOW_MS, STALE_MS, uptime } from './format';
 
   let { status, now }: { status: Status; now: number } = $props();
 
   type Row = [label: string, value: string];
-  // State: up, down, or wait for a device that has not reported since the bridge started.
-  type Link = { name: string; icon: IconName; state: 'up' | 'down' | 'wait'; card?: { title: string; note: string; main: string; at?: number; rows: Row[] } };
+  // State: up, slow (nothing for 20 s), down, or wait for a device that has not reported since the bridge started.
+  type Link = { name: string; icon: IconName; state: 'up' | 'slow' | 'down' | 'wait'; card?: { title: string; note: string; main: string; at?: number; rows: Row[] } };
 
   const read = (source: Record<string, unknown>, key: string): number | null => (typeof source[key] === 'number' ? (source[key] as number) : null);
   const unit = (value: number | null | undefined, digits: number, suffix: string) => (value === null || value === undefined ? '' : `${fixed(value, digits)} ${suffix}`);
   const kw = (value: number | null) => (value === null ? '' : power(value).join(' '));
   const watts = (value: number | null) => kw(value === null ? null : value / 1000);
   const text = (value: unknown) => (value === undefined || value === null ? '' : String(value));
-  const freshness = (device: { at: number } | null) => (!device ? 'wait' : now - device.at < STALE_MS ? 'up' : 'down');
+  const freshness = (device: { at: number } | null) => (!device ? 'wait' : now - device.at < SLOW_MS ? 'up' : now - device.at < STALE_MS ? 'slow' : 'down');
 
   const wallConnector = $derived.by((): Link => {
     const charger = status.charger;
@@ -221,7 +221,7 @@
       onpointerenter={(event) => { byMouse = event.pointerType === 'mouse'; if (byMouse) open = name; }}
       onpointerleave={(event) => { if (event.pointerType === 'mouse') open = ''; }}
     >
-      {#snippet label()}<i><Icon name={icon} size={18} /></i>{name}{#if state === 'down'}<span class="spoken">{t('offline')}</span>{:else if state === 'wait'}<span>{t('waiting')}</span>{/if}{/snippet}
+      {#snippet label()}<i><Icon name={icon} size={18} /></i>{name}{#if state === 'down'}<span class="spoken">{t('offline')}</span>{:else if state === 'wait'}<span>{t('waiting')}</span>{:else if state === 'slow' && card?.at}<span class="silence num">{t('{seconds}s', { seconds: Math.round((now - card.at) / 1000) })}</span>{/if}{/snippet}
       {#if card}
         <button
           aria-expanded={open === name}
@@ -261,6 +261,9 @@
   .down i::after { content: ''; position: absolute; top: 50%; left: -2px; right: -2px; height: 2px; border-radius: 1px; background: currentColor; box-shadow: 0 0 0 1.500px var(--bg); transform: rotate(-45deg); }
   /* Screen readers still get the word. */
   .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .slow button, .slow i { color: #ffab40; }
+  /* Below the name, so that several slow devices do not wrap the header. */
+  .silence { position: absolute; top: calc(100% - .5rem); left: 1.9rem; font-size: .68rem; line-height: 1; }
   .wait .plain { color: var(--muted); }
   .wait i { color: var(--muted); }
   /* The padding bridges the gap, so the card stays open while the mouse moves onto it. */

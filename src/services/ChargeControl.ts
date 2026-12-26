@@ -29,6 +29,7 @@ const controller = createChargeController({
 });
 
 export const solarChargingControl = controller.process;
+export const lowerWithoutTelemetry = controller.lowerWithoutTelemetry;
 export const getFleetApiCounter = controller.getCounter;
 export const getAutoState = controller.getAutoState;
 export const rearmChargeCommand = controller.rearm;

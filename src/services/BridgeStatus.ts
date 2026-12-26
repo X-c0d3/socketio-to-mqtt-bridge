@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { carPlace } from './CarPlace';
 import { getAutoState, getFleetApiCounter } from './ChargeControl';
 import { reservedForLowering } from './ChargeController';
 import { history } from './History';
@@ -8,6 +9,7 @@ import { getFleetTokenInfo } from './TeslaFleetApi';
 import { UNKNOWN_ROAD } from './TeslaMate';
 import { getLatestTeslaSnapshot } from './TeslaSnapshot';
 import { AppConfig } from '../constants/Constants';
+import { Position } from '../types/Place';
 import { TeslaMateResponse } from '../types/TeslaMateResponse';
 import { isAtHome } from '../util/Helper';
 
@@ -15,12 +17,13 @@ const numberOrNull = (value: unknown): number | null => (typeof value === 'numbe
 
 // isAtHome assumes home without coordinates and throws without HOME_LOCATION; the page must do neither.
 // Checked again only when the position changes, so a parked car costs nothing.
-let homeCheck = { position: '', atHome: false };
-const isKnownAtHome = (teslaMate: TeslaMateResponse): boolean => {
-  if (!teslaMate.lat || !teslaMate.lng || !AppConfig.HOME_LOCATION) return false;
+// Null: it cannot be told, because the position or a valid home is missing.
+let homeCheck: { position: string; atHome: boolean | null } = { position: '', atHome: null };
+const checkAtHome = (teslaMate: TeslaMateResponse): boolean | null => {
+  if (!teslaMate.lat || !teslaMate.lng || !AppConfig.HOME_LOCATION || !Number.isFinite(AppConfig.HOME_RADIUS_KM)) return null;
   const position = `${teslaMate.lat},${teslaMate.lng}`;
   if (position === homeCheck.position) return homeCheck.atHome;
-  let atHome = false;
+  let atHome: boolean | null = null;
   try {
     atHome = isAtHome(teslaMate);
   } catch {
@@ -28,6 +31,17 @@ const isKnownAtHome = (teslaMate: TeslaMateResponse): boolean => {
   }
   homeCheck = { position, atHome };
   return atHome;
+};
+
+// Where the car is, but only when it is certainly away from home: this position goes to a public service.
+const getAwayPosition = (): Position | null => {
+  const { teslaMate, fetchedAt } = getLatestTeslaSnapshot();
+  if (!teslaMate?.lat || !teslaMate.lng || Date.now() - fetchedAt > 60000 || checkAtHome(teslaMate) !== false) return null;
+  return { lat: teslaMate.lat, lng: teslaMate.lng };
+};
+// Called for an open page only, so that nothing is asked while nobody looks.
+export const updateCarPlace = (): void => {
+  void carPlace.update(getAwayPosition());
 };
 
 let mqttConnected = false;
@@ -111,7 +125,8 @@ export const getBridgeStatus = () => {
       lng: numberOrNull(teslaMate.lng),
       speedKmh: numberOrNull(teslaMate.speed),
       road: teslaMate.waypoint_name === UNKNOWN_ROAD ? '' : teslaMate.waypoint_name,
-      atHome: isKnownAtHome(teslaMate),
+      atHome: checkAtHome(teslaMate) === true,
+      place: carPlace.get(getAwayPosition()),
       chargerPower: teslaMate.charger_power,
       charged: teslaMate.charged,
       finishTime: teslaMate.expected_finish_time,

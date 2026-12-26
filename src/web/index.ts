@@ -1,6 +1,6 @@
 import path from 'path';
 import { AppConfig } from '../constants/Constants';
-import { getBridgeStatus, statusEvents } from '../services/BridgeStatus';
+import { getBridgeStatus, statusEvents, updateCarPlace } from '../services/BridgeStatus';
 import { rearmChargeCommand } from '../services/ChargeControl';
 import { history } from '../services/History';
 import { settingsStore } from '../services/Settings';
@@ -24,7 +24,10 @@ export const startWebServer = async (): Promise<void> => {
       settings: settingsStore,
       logs: logBuffer,
       statusEvents,
-      getStatus: getBridgeStatus,
+      getStatus: () => {
+        updateCarPlace();
+        return getBridgeStatus();
+      },
       getHistory: () => history.all(),
       onChargeRequest: rearmChargeCommand,
     });

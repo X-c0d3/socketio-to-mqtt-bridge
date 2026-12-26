@@ -458,3 +458,54 @@ test('the start message shows the charger state and sends no command', async () 
     assert.deepEqual([state.sent.length, state.tokenChecks], [0, 0]);
   }
 });
+
+test('without inverter data Auto lowers to the minimum once', async () => {
+  const tesla = (amps: number, charging = true) => ({
+    wallCharge: { vehicle_current_a: amps, contactor_closed: charging, grid_v: 230 },
+    teslaMate: { soc: 50, charge_limit: 80 },
+  });
+  const start = async (overrides: Partial<Settings> = {}) => {
+    const context = setup(overrides);
+    await context.tick(1, { amps: 14 });
+    return context;
+  };
+
+  const { state, controller, tick } = await start();
+  for (let i = 0; i < 20; i++) {
+    state.now += 10000;
+    await controller.lowerWithoutTelemetry(tesla(14), false, 1);
+  }
+  assert.deepEqual(state.sent, [5]);
+  await tick(4, { amps: 5 }); // the data is back: Auto continues
+  assert.deepEqual(state.sent, [5, 6]);
+  await controller.lowerWithoutTelemetry(tesla(6), false, 2);
+  assert.deepEqual(state.sent, [5, 6, 5]);
+
+  const weekend = await start();
+  weekend.state.weekend = true;
+  await weekend.controller.lowerWithoutTelemetry(tesla(14), false, 1);
+  assert.deepEqual(weekend.state.sent, [10]);
+
+  const bypass = await start({ chargeMode: 'bypass' });
+  await bypass.controller.lowerWithoutTelemetry(tesla(32), false, 1);
+  const idle = await start();
+  await idle.controller.lowerWithoutTelemetry(tesla(14, false), false, 1);
+  await idle.controller.lowerWithoutTelemetry(tesla(5), false, 1);
+  await idle.controller.lowerWithoutTelemetry({ wallCharge: null, teslaMate: null }, false, 1);
+  idle.state.inWindow = false;
+  await idle.controller.lowerWithoutTelemetry(tesla(14), false, 1);
+  const unknown = setup();
+  await unknown.controller.lowerWithoutTelemetry(tesla(14), false, 1);
+  assert.deepEqual([bypass.state.sent, idle.state.sent, unknown.state.sent], [[], [], []]);
+});
+
+test('a failed lowering without inverter data is tried 3 times', async () => {
+  const { state, controller, tick } = setup();
+  await tick(1, { amps: 14 });
+  state.commandOk = false;
+  for (let i = 0; i < 60; i++) {
+    state.now += 10000;
+    await controller.lowerWithoutTelemetry({ wallCharge: { vehicle_current_a: 14, contactor_closed: true, grid_v: 230 }, teslaMate: { soc: 50, charge_limit: 80 } }, false, 1);
+  }
+  assert.deepEqual(state.sent, [5, 5, 5]);
+});

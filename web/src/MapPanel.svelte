@@ -7,6 +7,7 @@
   import { t } from './i18n.svelte';
   import type { Status } from './bridge.svelte';
   import { fixed, STALE_MS } from './format';
+  import Icon from './Icon.svelte';
 
   let { car, now }: { car: Status['car']; now: number } = $props();
 
@@ -19,7 +20,7 @@
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
   // Kept until the page is reloaded.
-  let view = $state<'satellite' | 'road'>('satellite');
+  let view = $state<'satellite' | 'road'>('road');
   let following = $state(true);
   let container = $state<HTMLElement>();
   let map = $state.raw<L.Map>();
@@ -60,8 +61,9 @@
     const element = container;
     const created = untrack(() => {
       const start = shown.current;
+      // Level 16 shows the names of roads and nearby places; closer in, a housing estate has none.
       // The wheel and a single finger scroll the page, not the map.
-      const instance = L.map(element, { center: start, zoom: 18, maxZoom: 19, scrollWheelZoom: false, dragging: !L.Browser.mobile, touchZoom: 'center', doubleClickZoom: 'center' });
+      const instance = L.map(element, { center: start, zoom: 16, maxZoom: 19, scrollWheelZoom: false, dragging: !L.Browser.mobile, touchZoom: 'center', doubleClickZoom: 'center' });
       instance.attributionControl.setPrefix(false);
       marker = L.marker(start, { icon: L.divIcon({ className: 'car-pin', html: PIN, iconSize: [34, 44], iconAnchor: [17, 43] }), keyboard: false, interactive: false }).addTo(instance);
       instance.on('dragstart', () => (following = false));
@@ -116,13 +118,17 @@
     if (stale || !moving || km === null) return '';
     return km < 1 ? `${Math.round(km * 1000)} m` : `${fixed(km)} km`;
   });
+  // While driving, the road from our own OSRM is newer than the looked-up one.
+  const road = $derived((moving && car?.road) || car?.place?.road || '');
+  const near = $derived(car?.place?.near ?? '');
+  const area = $derived(car?.place?.area ?? '');
   const link = $derived(place && `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`);
 </script>
 
 <section class="panel" aria-label={t('Car location')}>
   <div class="top">
     <h2>{t('Car location')}</h2>
-    {#if place}<p class="muted num">{label}{#if car?.road}{' · '}{car.road}{/if}</p>{/if}
+    {#if place}<p class="muted num">{label}</p>{/if}
     {#if distance}<strong class="num"><span class="muted">{t('From home')}</span> {distance}</strong>{/if}
     {#if link}<a href={link} target="_blank" rel="noreferrer">{t('Open map')}</a>{/if}
   </div>
@@ -130,14 +136,29 @@
     {#if place}
       <div class="canvas" role="group" aria-label={t('Map of the car')} bind:this={container}></div>
       <div class="views" role="group" aria-label={t('Map view')}>
-        <button aria-pressed={view === 'satellite'} onclick={() => (view = 'satellite')}>{t('Satellite')}</button>
         <button aria-pressed={view === 'road'} onclick={() => (view = 'road')}>{t('Road map')}</button>
+        <button aria-pressed={view === 'satellite'} onclick={() => (view = 'satellite')}>{t('Satellite')}</button>
       </div>
       {#if !following}<button class="follow" onclick={() => (following = true)}>{t('Follow the car')}</button>{/if}
     {:else}
       <p class="muted">{t('No position from TeslaMate yet')}</p>
     {/if}
   </div>
+  {#if car?.atHome || road || near || area}
+    <div class={['where', car?.atHome ? 't-good' : 't-power']}>
+      <span class="mark"><Icon name={car?.atHome ? 'home' : 'place'} size={18} /></span>
+      <div>
+        {#if car?.atHome}
+          <strong>{t('At home')}</strong>
+        {:else}
+          {#if road}<strong>{road}</strong>{/if}
+          {#if near}<p><span class="muted">{t('Near')}</span> {near}</p>{/if}
+          {#if area}<p class="muted">{area}</p>{/if}
+          {#if view === 'satellite' && car?.place}<small class="muted">© OpenStreetMap</small>{/if}
+        {/if}
+      </div>
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -149,6 +170,12 @@
   strong span { font-size: .88rem; font-weight: 400; }
   a { flex: none; margin-left: auto; color: var(--text); font-size: .88rem; }
   .map { position: relative; flex: 1; min-height: 18rem; display: grid; background: var(--raised); }
+  .where { display: flex; align-items: center; gap: .7rem; padding: .55rem 1.1rem; line-height: 1.35; }
+  .where div { min-width: 0; overflow-wrap: anywhere; }
+  .where strong { display: block; color: var(--ink); }
+  .where p { font-size: .88rem; }
+  .where small { font-size: .68rem; }
+  .where .mark { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: var(--ink); background: color-mix(in srgb, var(--ink) 18%, transparent); }
   .map p { place-self: center; font-size: .9rem; }
   /* Keeps Leaflet's high layers below the header's cards. */
   .map { isolation: isolate; }

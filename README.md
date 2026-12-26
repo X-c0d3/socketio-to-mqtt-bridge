@@ -33,6 +33,11 @@ The car location card needs no API key: Leaflet with a satellite view (Esri) and
 map (OpenStreetMap). The browser needs internet access, and those map servers can tell
 from the requested images which area is shown.
 
+Below the map, the card names the road, a nearby place and the area. For this the bridge sends
+the car's position to OpenStreetMap's free Nominatim service, but only while the page is open and
+the car is away from home (outside `HOME_RADIUS_KM` of `HOME_LOCATION`), and at most every 200 m
+and 15 seconds. At home, or without a valid `HOME_LOCATION`, no position is sent.
+
 For UI development, run the bridge and `npm run dev:web` side by side.
 
 The page is in English by default; **EN / ไทย** in the header switches to Thai. The browser remembers the choice.
@@ -98,6 +103,11 @@ An invalid edit is ignored; an invalid file at startup means Bypass until fixed.
 - Fleet API daily limit reached: once, with the current the car stays at until midnight.
 - Home battery below 25%, once until it recovers.
 - Tesla charging complete: once, when charging has stopped for a minute at the charge limit set in the car. A small top-up of a parked car does not notify again. If the bridge starts after charging has ended, there is no message.
+
+When a device, MQTT, or Socket.IO delivers no data for 5 minutes, one message is sent, and another when the
+data is back (MaxSky only from 9:00 to 17:00). If the inverter is silent for 5 minutes while the car charges at
+home in Auto, within the active hours, the current is also lowered to the minimum once. In the page header a
+device turns orange after 20 seconds without data and red after 60.
 
 ## TeslaMate distance from home
 

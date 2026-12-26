@@ -71,9 +71,9 @@
     <main class={{ split: logsOpen }}>
       <div class="dashboard">
         <div class="columns">
-          <div class="column first"><EnergyFlow {energy} {target} carSoc={status.car?.soc ?? null} /><div class="rest"><HistoryChart {energy} /><CarPanel car={status.car} /></div></div>
-          <div class="column second"><ChargePanel {status} {now} /><div class="rest"><BatteryPanel battery={status.battery} {now} />{#if status.maxSky}<MaxSkyPanel device={status.maxSky} {now} />{/if}</div></div>
-          <div class="column third"><Gauges {energy} /><div class="rest"><InverterPanel inverter={status.inverter} {now} /><MapPanel car={status.car} {now} /></div></div>
+          <div class="column first"><EnergyFlow {energy} {target} carSoc={status.car?.soc ?? null} /><div class="rest"><MapPanel car={status.car} {now} /><CarPanel car={status.car} /></div></div>
+          <div class="column second"><ChargePanel {status} {now} /><div class="rest"><BatteryPanel battery={status.battery} {now} /><MaxSkyPanel device={status.maxSky} {now} /></div></div>
+          <div class="column third"><Gauges {energy} /><div class="rest"><InverterPanel inverter={status.inverter} {now} /><HistoryChart {energy} /></div></div>
         </div>
       </div>
       <Logs bind:open={logsOpen} />
@@ -100,7 +100,7 @@
   main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
   .dashboard { container-type: inline-size; display: grid; }
   .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
-  /* One column: energy, charging control, car, battery, gauges, inverter, chart. */
+  /* One column: energy, charging control, car, battery, gauges, inverter, chart, map. */
   .column, .rest { display: contents; }
   .first .rest > :global(:first-child) { order: 3; }
   .first .rest > :global(:last-child), .second .rest > :global(*) { order: 1; }
@@ -113,12 +113,12 @@
     .third { grid-column: 1 / -1; }
   }
   @container (min-width: 1020px) {
-    .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
+    .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
     .third { grid-column: auto; }
-    /* The top cards share a row, so they are equally high; the cards below stack freely. */
-    .column { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+    /* Three shared rows, so that the cards beside each other are equally high. */
+    .column { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+    .rest { display: contents; }
     .column > :global(:first-child) { align-content: space-between; }
-    .second .rest > :global(:last-child), .third .rest > :global(:last-child) { flex: 1 0 auto; }
   }
   @media (min-width: 1180px) {
     .split { grid-template-columns: minmax(0, 1fr) clamp(22rem, 24.5vw, 38rem); }

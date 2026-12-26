@@ -413,6 +413,11 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
     );
   };
 
+  const minimumAmps = (settings: Settings): number => {
+    if (settings.minimizeGrid) return MIN_CHARGE_AMPS;
+    return deps.isWeekend() ? settings.minAmpsWeekend : settings.minAmpsWeekday;
+  };
+
   const process = async (data: any, battery: BatteryPower, mobileCharger: boolean): Promise<number> => {
     // A command can outlast the telemetry interval; never run two control passes at once.
     if (running) return counter;
@@ -422,8 +427,7 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
       if (!wallCharge || !data.tesla.teslaMate || !data.deviceState) return counter;
 
       const settings = deps.getSettings();
-      const dayMinimum = deps.isWeekend() ? settings.minAmpsWeekend : settings.minAmpsWeekday;
-      const minAmps = settings.minimizeGrid ? MIN_CHARGE_AMPS : dayMinimum;
+      const minAmps = minimumAmps(settings);
       const actualAmps = Math.round(wallCharge.vehicle_current_a ?? 0);
 
       if (currentAmps === null) {
@@ -458,10 +462,36 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
     return counter;
   };
 
+  // Auto cannot see the sun without inverter data, and the car would keep its last amps.
+  // Lowers them to the minimum once per silence; `silentSince` identifies it.
+  const lowerWithoutTelemetry = async (tesla: any, mobileCharger: boolean, silentSince: number): Promise<void> => {
+    const settings = deps.getSettings();
+    if (running || currentAmps === null || settings.chargeMode !== 'solar') return;
+    if (!tesla.wallCharge?.contactor_closed || !tesla.teslaMate) return;
+    if (!deps.isInTimeWindow(settings.chargeHourStart, settings.chargeHourEnd)) return;
+    const amps = Math.round(tesla.wallCharge.vehicle_current_a ?? 0);
+    const minAmps = minimumAmps(settings);
+    if (amps <= minAmps) return;
+
+    running = true;
+    try {
+      await resetDailyCounter();
+      enterMode(settings.chargeMode, settings);
+      currentAmps = amps;
+      const label = `⚠️ No inverter data; lowered to the minimum${mobileCharger ? ' (Mobile Charger)' : ''}`;
+      // The amps from before the silence must not come back in one step.
+      if (await runOneShot(`silent:${silentSince}`, minAmps, label, settings, { tesla })) heavyLoad = null;
+    } catch (err: unknown) {
+      console.error('Control loop error:', describeError(err));
+    } finally {
+      running = false;
+    }
+  };
+
   // Lets the user repeat a one-shot command whose value has not changed.
   const rearm = (): void => {
     oneShotKey = '';
   };
 
-  return { process, getCounter: () => counter, getAutoState, rearm };
+  return { process, lowerWithoutTelemetry, getCounter: () => counter, getAutoState, rearm };
 };

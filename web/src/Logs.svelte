@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from './i18n.svelte';
   import { tick } from 'svelte';
-  import { clearLogs, logStore, type LogEntry } from './bridge.svelte';
+  import { clearLogs, logStore } from './bridge.svelte';
   import Icon from './Icon.svelte';
 
   let { open = $bindable(true) }: { open?: boolean } = $props();
@@ -9,7 +9,6 @@
   const LEVELS = [['all', 'All'], ['warn', 'Warn + error'], ['error', 'Error']] as const;
   let level = $state<string>('all');
   let query = $state('');
-  let frozen = $state<LogEntry[] | null>(null);
   let box = $state<HTMLElement>();
   let follow = $state(true);
   let lastTop = 0;
@@ -17,11 +16,10 @@
 
   const RESUME_MS = 20000; // follow new entries again this long after the last manual scroll
 
-  const source = $derived(frozen ?? logStore.entries);
   const latest = $derived(logStore.entries.at(-1));
   const shown = $derived.by(() => {
     const text = query.trim().toLowerCase();
-    return source.filter((entry) =>
+    return logStore.entries.filter((entry) =>
       (level === 'all' || entry.level === 'error' || (level === 'warn' && entry.level === 'warn'))
       && (!text || entry.text.toLowerCase().includes(text)));
   });
@@ -43,8 +41,8 @@
     resumeTimer = setTimeout(() => {
       const selection = getSelection();
       const selecting = !!selection && !selection.isCollapsed && !!box?.contains(selection.anchorNode);
-      // Paused logs and selected text stay where they are.
-      if (frozen || selecting) resumeLater();
+      // Selected text stays where it is.
+      if (selecting) resumeLater();
       else followLatest();
     }, RESUME_MS);
   };
@@ -58,10 +56,6 @@
     if (follow) clearTimeout(resumeTimer);
     else resumeLater();
   };
-  const togglePause = () => {
-    frozen = frozen ? null : logStore.entries;
-    if (!frozen) follow = true;
-  };
   const toggle = () => {
     open = !open;
     follow = true;
@@ -69,7 +63,6 @@
 
   const clear = async () => {
     if (!(await clearLogs())) return;
-    frozen = null;
     follow = true;
   };
 
@@ -103,8 +96,7 @@
           {/each}
         </div>
         <input class="field" type="search" placeholder={t('Search')} aria-label={t('Search the log')} bind:value={query} />
-        <button class="quiet" aria-pressed={!!frozen} onclick={togglePause}>{frozen ? t('Resume') : t('Pause')}</button>
-        <button class="quiet" disabled={!source.length} onclick={clear}>{t('Clear logs')}</button>
+        <button class="quiet" disabled={!logStore.entries.length} onclick={clear}>{t('Clear logs')}</button>
       </div>
     {:else if latest}
       <p class={['peek', latest.level]}>{latest.text}</p>
@@ -117,7 +109,7 @@
         {#each shown as entry (entry.id)}
           <p class={[entry.level, kind(entry.text)]}><time class="num">{time(entry.time)}</time><span>{entry.text}</span></p>
         {:else}
-          <p class="muted">{source.length ? t('No log matches the filter') : t('No logs yet')}</p>
+          <p class="muted">{logStore.entries.length ? t('No log matches the filter') : t('No logs yet')}</p>
         {/each}
       </div>
       {#if !follow}<button class="quiet latest" onclick={followLatest}>{t('Latest')} <Icon name="chevron" size={16} /></button>{/if}
@@ -136,7 +128,6 @@
   .levels button { border: 0; background: none; border-radius: 999px; padding: .3rem .8rem; color: var(--muted); }
   .levels button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
   .tools input { flex: 0 1 14rem; border-radius: 999px; }
-  .quiet[aria-pressed='true'] { background: var(--warn); color: var(--bg); }
   .peek { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .wrap { position: relative; flex: 1; min-height: 0; }
   .lines { height: clamp(16rem, 42vh, 30rem); overflow: auto; background: var(--terminal); border-top: 1px solid var(--line); padding: .8rem 1.2rem; }

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { t } from './i18n.svelte';
   import type { Status } from './bridge.svelte';
+  import DeviceInfo from './DeviceInfo.svelte';
   import { power } from './energy';
-  import { fixed, STALE_MS } from './format';
+  import { fixed, heat, STALE_MS } from './format';
+  import Icon from './Icon.svelte';
 
   let { device, now }: { device: Status['maxSky']; now: number } = $props();
 
@@ -21,57 +23,57 @@
     const output = read('load_power');
     return output === null || !rated ? null : Math.round((output * 100000) / rated);
   });
+  const producing = $derived(!stale && (read('pv_total_power') ?? 0) > 0);
+  const loadTone = $derived(load === null ? 't-idle' : load >= 95 ? 't-bad' : load >= 80 ? 't-warn' : 't-good');
+  const soc = $derived(read('battery_soc'));
+  const hotter = (first: string, second: string) => {
+    const known = [read(first), read(second)].filter((value) => value !== null);
+    return heat(known.length ? Math.max(...known) : null, 65, 80);
+  };
+  const facts = $derived<[string, string, string][]>([
+    [t('Output today'), kwh('load_energy_today', 2), 't-solar'],
+    [`${t('Battery')} · SOH`, `${fixed(soc, 0)}% · ${fixed(read('battery_soh'), 0)}%`, soc === null ? 't-idle' : soc < 25 ? 't-bad' : soc < 50 ? 't-warn' : 't-good'],
+    [battery !== null && battery < 0 ? t('Battery discharge') : t('Battery charge'), power(battery === null ? null : Math.abs(battery)).join(' '), !battery ? 't-idle' : battery < 0 ? 't-warn' : 't-good'],
+    [t('Battery voltage'), `${fixed(read('battery_voltage'))} V · ${fixed(read('battery_current'))} A`, 't-power'],
+    [t('Heatsink / radiator'), `${fixed(read('temp_heatsink'))} / ${fixed(read('temp_radiator'))} °C`, hotter('temp_heatsink', 'temp_radiator')],
+    [t('Txt / Env temp'), `${fixed(read('temp_txt'))} / ${fixed(read('temp_env'))} °C`, hotter('temp_txt', 'temp_env')],
+  ]);
 </script>
 
-<section class={['panel', { stale }]} aria-label="MaxSky">
-  <div class="top">
+<section class={['panel', { stale, glow: producing, 't-solar': producing }]} aria-label="MaxSky">
+  <div class={['device-top', producing ? 't-solar' : 't-idle']}>
+    <span class="badge-icon"><Icon name="panel" size={24} /></span>
     <div>
       <h2>MaxSky</h2>
-      <p class="muted">{stale ? t('No recent data') : values.working_mode || '–'}</p>
+      <p class="state">{stale ? t('No recent data') : values.working_mode || '–'}</p>
     </div>
-    <p class="output num">{solar[0]}<small>{solar[1]}</small></p>
+    <p class="big num">{solar[0]}<small>{solar[1]}</small></p>
   </div>
-  <ul class="num">
+  <ul class="strings num">
     {#each strings as { name, kw, volts, amps } (name)}
-      <li class={{ idle: !kw }}><span>{name}</span><strong>{kw ? power(kw).join(' ') : t('Inactive')}</strong><span>{fixed(volts)} V · {fixed(amps)} A</span></li>
+      <li class={{ on: !!kw && !stale }}><span>{name}</span><strong>{kw ? power(kw).join(' ') : t('Inactive')}</strong><span>{fixed(volts)} V · {fixed(amps)} A</span></li>
     {/each}
-    <li><span>{t('Energy today')}</span><strong>{kwh('pv_energy_today')}</strong><span>{t('This month')} {kwh('pv_energy_month', 0)}</span></li>
+    <li class={['today', device ? 't-solar' : 't-idle']}><span>{t('Energy today')}</span><strong>{kwh('pv_energy_today')}</strong><span>{t('This month')} {kwh('pv_energy_month', 0)}</span></li>
   </ul>
-  <div class="load num">
+  <div class={['load num', loadTone]}>
     <p>
       <span>{t('Output')} <strong>{power(read('load_power')).join(' ')}</strong> <span class="muted">· {fixed(read('output_voltage'))} V · {fixed(read('output_current'))} A</span></span>
       {#if load !== null && rated}<strong>{t('{percent}% of {rated} kW', { percent: load, rated: rated / 1000 })}</strong>{/if}
     </p>
-    <div class="track" aria-hidden="true"><i class={load === null ? '' : load >= 95 ? 'full' : load >= 80 ? 'near' : ''} style:width={`${Math.min(100, load ?? 0)}%`}></i></div>
+    <div class="level" aria-hidden="true"><span style:width={`${Math.min(100, load ?? 0)}%`}></span></div>
   </div>
-  <dl class="num">
-    <div><dt>{t('Output today')}</dt><dd>{kwh('load_energy_today', 2)}</dd></div>
-    <div><dt>{t('Battery')} · SOH</dt><dd>{fixed(read('battery_soc'), 0)}% · {fixed(read('battery_soh'), 0)}%</dd></div>
-    <div><dt>{battery !== null && battery < 0 ? t('Battery discharge') : t('Battery charge')}</dt><dd>{power(battery === null ? null : Math.abs(battery)).join(' ')}</dd></div>
-    <div><dt>{t('Battery voltage')}</dt><dd>{fixed(read('battery_voltage'))} V · {fixed(read('battery_current'))} A</dd></div>
-    <div><dt>{t('Heatsink / radiator')}</dt><dd>{fixed(read('temp_heatsink'))} / {fixed(read('temp_radiator'))} °C</dd></div>
-    <div><dt>{t('Txt / Env temp')}</dt><dd>{fixed(read('temp_txt'))} / {fixed(read('temp_env'))} °C</dd></div>
+  <dl class="facts num">
+    {#each facts as [name, value, tone] (name)}<div class={device ? tone : 't-idle'}><dt>{name}</dt><dd>{value}</dd></div>{/each}
   </dl>
+  <DeviceInfo at={device?.at ?? null} />
 </section>
 
 <style>
-  section { padding: 1rem 1.1rem; }
-  .stale dl, .stale ul, .stale .load, .stale .output { opacity: .5; }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .7rem; }
-  .top .muted { font-size: .88rem; }
-  .output { font-size: 2.2rem; font-weight: 600; line-height: 1.1; white-space: nowrap; }
-  small { font-size: .5em; color: var(--muted); margin-left: .15em; }
-  ul { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .4rem; }
-  li { background: var(--raised); border-radius: 6px; padding: .45rem .6rem; display: grid; }
-  li span { font-size: .78rem; color: var(--muted); }
-  .idle strong { color: var(--muted); font-weight: 500; }
-  .load { margin-bottom: .6rem; }
-  .load p { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 .25rem; font-size: .9rem; }
-  .track { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
-  .track i { display: block; height: 100%; background: var(--g-green); transition: width .6s ease-out; }
-  .track i.near { background: var(--g-orange); }
-  .track i.full { background: var(--g-red); }
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.2rem, 1fr)); gap: .55rem .8rem; margin: 0; }
-  dt { font-size: .84rem; color: var(--muted); }
-  dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  section { display: flex; flex-direction: column; padding: 1rem 1.1rem .8rem; }
+  .stale dl, .stale ul, .stale .load, .stale .big { opacity: .6; }
+  .strings { margin: .6rem 0 .5rem; }
+  .strings .today strong { color: var(--ink); font-weight: 650; }
+  .load p { display: flex; justify-content: space-between; align-items: baseline; font-size: .88rem; }
+  .load strong { color: var(--ink); }
+  .load .level { height: 8px; margin: .25rem 0 .55rem; }
 </style>
