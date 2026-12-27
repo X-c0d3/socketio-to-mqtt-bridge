@@ -259,7 +259,7 @@ export const th = {
   'Commands left today': 'คำสั่งที่เหลือวันนี้',
   'in {time}': 'อีก {time}',
   'Next attempt': 'ลองใหม่เวลา',
-  'Renews when control runs again': 'จะต่ออายุเมื่อระบบคุมชาร์จทำงานอีกครั้ง',
+  'Renewing soon': 'กำลังจะต่ออายุ',
   'Token expired': 'Token หมดอายุเมื่อ',
   'Token expires': 'Token หมดอายุ',
   'Token is valid': 'Token ใช้งานได้',

@@ -27,41 +27,54 @@ var accessTokenExpiresAt = 0;
 var dailyCounter = 0;
 var tokenRefreshedAt = 0;
 var lastUpdateAt = 0;
+// Tokens that could not be written to disk. The previous refresh token is already used up, so these must not be lost.
+var unsavedTokens: Partial<TokenFleetTokenResponse> | null = null;
+
+const TOKEN_CHECK_MS = 60000;
+
+// Token renewal and the command counter change the same file; one at a time, so neither undoes the other.
+let tokenFileQueue: Promise<unknown> = Promise.resolve();
+const withTokenFile = <T>(task: () => Promise<T>): Promise<T> => {
+  const result = tokenFileQueue.then(task);
+  tokenFileQueue = result.catch((): void => undefined); // the caller handles the error
+  return result;
+};
 
 const teslaProxyDomain = (endpoint: string) => `${AppConfig.TESLA_PROXY_BASE}/api/1/vehicles/${AppConfig.TESLA_VIN}/${endpoint}`;
 const teslaOauthDomain = () => `${AppConfig.TESLA_OAUTH_BASE}/oauth2/v3/token`;
 
-export const initialFleetAPIConfig = async (): Promise<any> => {
+const readTokenFile = async (): Promise<any> => {
   if (!(await fs.pathExists(TOKEN_PATH))) {
     throw new Error('token.json not found');
   }
+  return { ...(await fs.readJson(TOKEN_PATH)), ...unsavedTokens };
+};
 
-  let config = await fs.readJson(TOKEN_PATH);
+export const initialFleetAPIConfig = (): Promise<any> => withTokenFile(async () => {
+  const config = await readTokenFile();
 
   currentAccessToken = config.access_token;
   currentRefreshToken = config.refresh_token;
   accessTokenExpiresAt = config.expires_at;
-  dailyCounter = config.dailyCounter;
+  dailyCounter = config.dailyCounter ?? dailyCounter;
   // Both fields are written together, so their difference is the time of the last renewal.
   tokenRefreshedAt = config.expires_in ? config.expires_at - config.expires_in * 1000 : 0;
   lastUpdateAt = Date.parse(config.lastUpdate) || 0;
 
-  return config;
-};
+  return { ...config, dailyCounter };
+});
 
-export const updateCommandCounter = async (counter: number): Promise<void> => {
-  if (!(await fs.pathExists(TOKEN_PATH))) {
-    throw new Error('token.json not found');
-  }
+export const updateCommandCounter = (counter: number): Promise<void> => withTokenFile(async () => {
   dailyCounter = counter;
 
   const now = new Date();
-  let config = await fs.readJson(TOKEN_PATH);
+  const config = await readTokenFile();
   config.dailyCounter = counter;
   config.lastUpdate = now.toISOString();
   await saveToken(config);
+  unsavedTokens = null;
   lastUpdateAt = now.getTime();
-};
+});
 
 export const saveToken = async (configFile: any): Promise<void> => await fs.writeJson(TOKEN_PATH, configFile, { spaces: 2 });
 
@@ -91,9 +104,11 @@ const ensureFreshToken = createTokenKeeper({
   now: Date.now,
   // Without a stored expiry, renew at once.
   expiresAt: () => accessTokenExpiresAt || 0,
+  reload: async () => {
+    await initialFleetAPIConfig();
+  },
   refresh: async () => {
     await refreshToken();
-    await initialFleetAPIConfig();
   },
   notify: async (message) => {
     await sendTelegramNotify(message);
@@ -110,6 +125,20 @@ export const getFleetTokenInfo = () =>
 export const getValidToken = async (): Promise<string> => {
   await ensureFreshToken();
   return currentAccessToken;
+};
+
+// Keeps the token valid without inverter data, a car at home, or an open web page.
+export const startTokenRenewal = (): (() => void) => {
+  const check = async (): Promise<void> => {
+    try {
+      if (await fs.pathExists(TOKEN_PATH)) await ensureFreshToken();
+    } catch {
+      // The failed renewal is already logged, and control reports the expired token when it needs one.
+    }
+  };
+  void check();
+  const timer = setInterval(() => void check(), TOKEN_CHECK_MS);
+  return () => clearInterval(timer);
 };
 
 export const refreshToken = async (): Promise<TokenFleetTokenResponse> => {
@@ -132,18 +161,34 @@ export const refreshToken = async (): Promise<TokenFleetTokenResponse> => {
   const newToken = response.data;
   console.log('Refresh success!');
 
-  const now = new Date();
-  const tokenData = {
+  const tokens = {
     access_token: newToken.access_token,
     refresh_token: newToken.refresh_token || currentRefreshToken,
     expires_in: newToken.expires_in,
     id_token: newToken.id_token,
     expires_at: Date.now() + newToken.expires_in * 1000,
-    dailyCounter: dailyCounter,
-    lastUpdate: now.toISOString(),
   };
+  // Use the new tokens even when they cannot be saved: the old refresh token no longer works.
+  currentAccessToken = tokens.access_token;
+  currentRefreshToken = tokens.refresh_token;
+  accessTokenExpiresAt = tokens.expires_at;
+  tokenRefreshedAt = tokens.expires_at - tokens.expires_in * 1000;
+  unsavedTokens = tokens;
 
-  await saveToken(tokenData);
+  try {
+    await withTokenFile(async () => {
+      const now = new Date();
+      // The date in lastUpdate belongs to the counter; a renewal must not turn yesterday's count into today's.
+      if (new Date(lastUpdateAt).toDateString() !== now.toDateString()) dailyCounter = 0;
+      await saveToken({ ...tokens, dailyCounter, lastUpdate: now.toISOString() });
+      unsavedTokens = null;
+      lastUpdateAt = now.getTime();
+    });
+  } catch (error: unknown) {
+    const message = `⚠️ The new Tesla token could not be saved to data/token.json: ${describeError(error)}. A restart now would need a new login.`;
+    console.error(message);
+    await sendTelegramNotify(message);
+  }
 
   return newToken;
 };

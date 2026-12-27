@@ -4,11 +4,12 @@ import { createTokenKeeper } from './TokenKeeper';
 
 const MIN = 60000;
 const setup = (expiresInMin: number) => {
-  const state = { now: 1e12, expiresAt: 1e12 + expiresInMin * MIN, tries: [] as number[], messages: [] as string[], error: null as unknown };
+  const state = { now: 1e12, expiresAt: 1e12 + expiresInMin * MIN, tries: [] as number[], messages: [] as string[], error: null as unknown, stored: null as number | null };
   const start = state.now;
   const ensure = createTokenKeeper({
     now: () => state.now,
     expiresAt: () => state.expiresAt,
+    reload: async () => { if (state.stored !== null) state.expiresAt = state.stored; },
     refresh: async () => {
       state.tries.push((state.now - start) / MIN);
       await Promise.resolve();
@@ -68,4 +69,26 @@ test('simultaneous callers share one renewal', async () => {
   const { state, ensure } = setup(0);
   await Promise.all([ensure(), ensure(), ensure()]);
   assert.equal(state.tries.length, 1);
+});
+
+test('a replaced stored token ends the failures without a restart or a renewal', async () => {
+  const { state, ensure, run } = setup(0);
+  state.error = Object.assign(new Error('401'), { response: { data: { error: 'login_required' } } });
+  await run(10);
+  assert.deepEqual(state.tries, [0, 1, 6]);
+
+  state.stored = state.now + 480 * MIN;
+  await run(20);
+  assert.equal(await run(5), 0);
+  assert.deepEqual(state.tries, [0, 1, 6]);
+  assert.equal(ensure.getFailure(), null);
+  assert.equal(state.messages[state.messages.length - 1], 'New token loaded. Expires at: then');
+});
+
+test('a stored token that is still valid is used at startup without a renewal', async () => {
+  const { state, ensure } = setup(0);
+  state.stored = state.now + 480 * MIN;
+  await ensure();
+  assert.deepEqual(state.tries, []);
+  assert.deepEqual(state.messages, []);
 });

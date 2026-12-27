@@ -16,6 +16,7 @@ import { startDeviceWatch } from './services/DeviceWatch';
 import { createLowBatteryNotifier } from './services/LowBatteryNotifier';
 import { parseMaxSky } from './services/MaxSky';
 import { settingsStore } from './services/Settings';
+import { startTokenRenewal } from './services/TeslaFleetApi';
 import { getLatestTeslaSnapshot, refreshTeslaSnapshot } from './services/TeslaSnapshot';
 import { isAtHome } from './util/Helper';
 import { describeError } from './util/SafeError';
@@ -172,10 +173,12 @@ socket.on(AppConfig.SOCKET_IO_EVENT || '', (data: any) => {
 
 void startWebServer();
 const stopDeviceWatch = startDeviceWatch();
+const stopTokenRenewal = startTokenRenewal();
 
 // Graceful shutdown
 process.on('SIGINT', () => {
   stopDeviceWatch();
+  stopTokenRenewal();
   mqttClient.end();
   socket.disconnect();
   process.exit(0);
