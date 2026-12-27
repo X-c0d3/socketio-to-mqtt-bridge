@@ -24,6 +24,8 @@
     return output === null || !rated ? null : Math.round((output * 100000) / rated);
   });
   const producing = $derived(!stale && (read('pv_total_power') ?? 0) > 0);
+  // At night the charger still runs from the battery: green is online, orange is making solar power.
+  const tone = $derived(producing ? 't-solar' : stale ? 't-idle' : 't-good');
   const loadTone = $derived(load === null ? 't-idle' : load >= 95 ? 't-bad' : load >= 80 ? 't-warn' : 't-good');
   const soc = $derived(read('battery_soc'));
   const hotter = (first: string, second: string) => {
@@ -41,13 +43,13 @@
 </script>
 
 <section class={['panel', { stale, glow: producing, 't-solar': producing }]} aria-label="MaxSky">
-  <div class={['device-top', producing ? 't-solar' : 't-idle']}>
+  <div class={['device-top', tone]}>
     <span class="badge-icon"><Icon name="panel" size={24} /></span>
     <div>
       <h2>MaxSky</h2>
       <p class="state">{stale ? t('No recent data') : values.working_mode || '–'}</p>
     </div>
-    <p class="big num">{solar[0]}<small>{solar[1]}</small></p>
+    <p class={['big num', { 't-idle': !producing }]}>{solar[0]}<small>{solar[1]}</small></p>
   </div>
   <ul class="strings num">
     {#each strings as { name, kw, volts, amps } (name)}
