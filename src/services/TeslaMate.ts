@@ -88,6 +88,25 @@ const getDistanceFromHomeKm = (lat?: number, lng?: number): number | null => {
   return getDistanceKm({ lat, lon: lng }, { lat: homeLat, lon: homeLon });
 };
 
+// Null while OSRM works. Logged only on a change, because the car is polled every few seconds.
+let osrmFailure: string | null = null;
+
+const reportOsrmFailure = (reason: string): void => {
+  // The last road name no longer matches the position.
+  waypointName = UNKNOWN_ROAD;
+  if (reason === osrmFailure) return;
+  osrmFailure = reason;
+  console.warn(`OSRM unavailable (${reason}); using straight-line distance until it recovers`);
+};
+
+const describeOsrmError = (error: unknown): string => {
+  if (!axios.isAxiosError(error)) return 'unexpected error';
+  const code = error.response?.data?.code;
+  if (code === 'NoSegment') return 'NoSegment: no road near the car or home, probably outside the map';
+  if (typeof code === 'string') return code;
+  return error.response ? `HTTP ${error.response.status}` : error.code || 'no response';
+};
+
 const getPreferredDistanceFromHomeKm = async (lat?: number, lng?: number): Promise<number | null> => {
   const fallback = getDistanceFromHomeKm(lat, lng);
   if (fallback === null) return null;
@@ -124,20 +143,22 @@ const getPreferredDistanceFromHomeKm = async (lat?: number, lng?: number): Promi
     const { code, routes, waypoints } = response.data;
     const distance = routes?.[0]?.distance;
 
-    waypointName = waypoints?.[0]?.name || UNKNOWN_ROAD;
-    console.log('OSRM road name:', waypointName);
-
     // Limit snapping: a regional map must not pull distant coordinates onto its edge.
     if (code === 'Ok' && typeof distance === 'number' && Number.isFinite(distance)
       && distance >= 0 && waypoints?.length === 2
       && waypoints.every(point => typeof point.distance === 'number'
         && Number.isFinite(point.distance) && point.distance >= 0 && point.distance <= radius)) {
+      if (osrmFailure !== null) {
+        osrmFailure = null;
+        console.log('OSRM is available again; using road distance');
+      }
+      waypointName = waypoints[0].name || UNKNOWN_ROAD;
+      console.log('OSRM road name:', waypointName);
       return distance / 1000;
     }
-    console.warn('OSRM returned no usable route; using straight-line distance');
+    reportOsrmFailure('no usable route');
   } catch (error: unknown) {
-    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    console.warn(`OSRM request failed${status ? ` (HTTP ${status})` : ''}; using straight-line distance`);
+    reportOsrmFailure(describeOsrmError(error));
   }
   return fallback;
 };
