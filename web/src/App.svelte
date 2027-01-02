@@ -86,6 +86,9 @@
     {#if status.settingsError}
       <p class="banner" role="alert">{t('settings.json is invalid')}: {status.settingsError}</p>
     {/if}
+    {#if !status.places.list.length}
+      <p class="banner" role="status">{t('Add your home in the settings: until then Auto does not adjust charging, and no distance is measured.')} <button class="quiet" onclick={() => (settingsOpen = true)}>{t('Settings')}</button></p>
+    {/if}
     <main>
       <div class="dashboard">
         <div class="columns" bind:this={columns}>
@@ -100,7 +103,7 @@
       </div>
     </main>
   </div>
-  {#if settingsOpen}<SettingsDrawer settings={status.settings} onclose={() => (settingsOpen = false)} />{/if}
+  {#if settingsOpen}<SettingsDrawer settings={status.settings} places={status.places} car={status.car} onclose={() => (settingsOpen = false)} />{/if}
 {/if}
 {#if confirmation.question}<ConfirmDialog question={confirmation.question} />{/if}
 

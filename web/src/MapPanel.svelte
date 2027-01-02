@@ -9,6 +9,7 @@
   import CarView from './CarView.svelte';
   import { fixed, STALE_MS } from './format';
   import Icon from './Icon.svelte';
+  import { placeName } from './places';
   import { satelliteLayer } from './satellite';
 
   let { car, charger, now }: { car: Status['car']; charger: Status['charger']; now: number } = $props();
@@ -131,7 +132,7 @@
   const label = $derived(
     stale ? t('Last known position')
       : moving ? `${t('Driving')} ${fixed(car?.speedKmh, 0)} km/h`
-        : car?.atHome ? t('Parked at home') : t('Parked'),
+        : car?.atPlace ? t('Parked at {place}', { place: placeName(car.atPlace) }) : t('Parked'),
   );
   // The bridge measures distance only while the car moves, so show it only then.
   const distance = $derived.by(() => {
@@ -150,7 +151,7 @@
   <div class={['top', { car: view === 'car' }]}>
     <h2>{t(view === 'car' ? 'Car status' : 'Car location')}</h2>
     {#if place}<p class="muted num">{view === 'car' && moving && !stale ? t('Driving') : label}</p>{/if}
-    {#if distance && view !== 'car'}<strong class="num"><span class="muted">{t('From home')}</span> {distance}</strong>{/if}
+    {#if distance && view !== 'car'}<strong class="num"><span class="muted">{t('From {place}', { place: placeName(car?.distanceFrom ?? '') })}</span> {distance}</strong>{/if}
     {#if link && view !== 'car'}<a href={link} target="_blank" rel="noreferrer">{t('Open map')}</a>{/if}
   </div>
   <div class={['map', { car: view === 'car' }]}>
@@ -166,12 +167,12 @@
       {#each Object.entries(VIEWS) as [id, label] (id)}<button aria-pressed={view === id} onclick={() => show(id as View)}>{t(label)}</button>{/each}
     </div>
   </div>
-  {#if car?.atHome || road || near || area}
-    <div class={['where', car?.atHome ? 't-good' : 't-power']}>
-      <span class="mark"><Icon name={car?.atHome ? 'home' : 'place'} size={18} /></span>
+  {#if car?.atPlace || road || near || area}
+    <div class={['where', car?.atPlace ? 't-good' : 't-power']}>
+      <span class="mark"><Icon name={car?.atPlace ? 'home' : 'place'} size={18} /></span>
       <div>
-        {#if car?.atHome}
-          <strong>{t('At home')}</strong>
+        {#if car?.atPlace}
+          <strong>{t('At {place}', { place: placeName(car.atPlace) })}</strong>
         {:else}
           {#if road}<strong>{road}</strong>{/if}
           {#if near}<p><span class="muted">{t('Near')}</span> {near}</p>{/if}

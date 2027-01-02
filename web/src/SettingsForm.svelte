@@ -1,13 +1,15 @@
 <script lang="ts">
   import { locale, t, type Phrase } from './i18n.svelte';
-  import { loadFtRate, saveSettings, type Settings } from './bridge.svelte';
+  import { loadFtRate, savePlaces, saveSettings, type Settings, type Status } from './bridge.svelte';
   import { askConfirm } from './confirm.svelte';
   import { bangkokDate, billingPeriod } from '../../src/services/ElectricityBill';
   import type { FtRate } from '../../src/types/FtRate';
   import HolidayEditor from './HolidayEditor.svelte';
+  import PlacesEditor from './PlacesEditor.svelte';
+  import { fromRows, placeName, toRows } from './places';
   import Icon, { type IconName } from './Icon.svelte';
 
-  let { settings }: { settings: Settings } = $props();
+  let { settings, places, car }: { settings: Settings; places: Status['places']; car: Status['car'] } = $props();
 
   type NumberKey = 'minAmpsWeekday' | 'minAmpsWeekend' | 'maxAmps' | 'maxAmpsMobile' | 'chargeHourStart' | 'chargeHourEnd' | 'importThreshold' | 'zeroThreshold' | 'batteryChargeThreshold' | 'adjustDelay' | 'gridAvgSamples' | 'maxDailyCommands' | 'publishInterval' | 'lowBatteryAlert' | 'tierLimit1' | 'tierLimit2' | 'tierRate1' | 'tierRate2' | 'tierRate3' | 'touPeakRate' | 'touOffPeakRate' | 'ftRate' | 'serviceCharge' | 'vatPercent' | 'billingDay';
 
@@ -61,6 +63,9 @@
   // The form keeps the user's edits while live status updates arrive.
   // svelte-ignore state_referenced_locally
   let form = $state(toForm(settings));
+  // svelte-ignore state_referenced_locally
+  let rows = $state(toRows(places));
+  const placesChanged = $derived(JSON.stringify(fromRows(rows)) !== JSON.stringify(places));
   let busy = $state(false);
   let message = $state<{ text: string; bad: boolean } | null>(null);
 
@@ -74,7 +79,7 @@
     if (next.offPeakDays !== settings.offPeakDays) patch.offPeakDays = next.offPeakDays;
     return patch as Partial<Settings>;
   });
-  const changeCount = $derived(Object.keys(changes).length);
+  const changeCount = $derived(Object.keys(changes).length + (placesChanged ? 1 : 0));
 
   let fetchedFt: FtRate | null = null;
   // Fills in the Ft that PEA publishes; the user still has to save it.
@@ -108,8 +113,21 @@
         text: t('More than {count} a day may exceed the free quota and cost money.', { count: FREE_DAILY_COMMANDS }),
         action: t('Save'),
       }))) return;
+    const nextPlaces = fromRows(rows);
+    const home = places.list[places.solar];
+    const nextHome = nextPlaces.list[nextPlaces.solar];
+    if (placesChanged && home && nextHome && (home.lat !== nextHome.lat || home.lng !== nextHome.lng)
+      && !(await askConfirm({
+        title: t('Move the solar home to {place}?', { place: placeName(nextHome.name) }),
+        text: t('Auto adjusts charging only there. Choose the home with the solar panels and the Wall Connector.'),
+        action: t('Save'),
+      }))) return;
     busy = true;
-    const error = await saveSettings(fetchedFt && changes.ftRate === fetchedFt.rate ? { ...changes, ftFrom: fetchedFt.from } : changes);
+    let error = placesChanged ? await savePlaces(nextPlaces) : null;
+    if (!error) {
+      rows = toRows(places);
+      if (Object.keys(changes).length) error = await saveSettings(fetchedFt && changes.ftRate === fetchedFt.rate ? { ...changes, ftFrom: fetchedFt.from } : changes);
+    }
     busy = false;
     message = error ? { text: `${t('Could not save')}: ${error}`, bad: true } : { text: t('Saved and in effect'), bad: false };
   };
@@ -117,6 +135,10 @@
 
 <form onsubmit={submit}>
   <div class="groups">
+    <fieldset>
+      <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
+      <PlacesEditor bind:rows {car} changed={placesChanged} />
+    </fieldset>
     {#each GROUPS as group}
       <fieldset>
         <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
@@ -147,7 +169,7 @@
   </div>
   <div class="actions">
     <p class={message?.bad ? 'error' : 'muted'} role="status">{changeCount ? t('Unsaved changes: {count}', { count: changeCount }) : ''} {message && (message.bad || !changeCount) ? message.text : ''}</p>
-    <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); message = null; }}>{t('Cancel')}</button>
+    <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); rows = toRows(places); message = null; }}>{t('Cancel')}</button>
     <button class="primary" disabled={busy || !changeCount}>{t('Save')}</button>
   </div>
 </form>

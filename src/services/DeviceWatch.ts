@@ -1,8 +1,9 @@
-import { isAtHome, isInTimeWindow } from '../util/Helper';
+import { isInTimeWindow } from '../util/Helper';
 import { describeError } from '../util/SafeError';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { getBridgeStatus, publishStatus } from './BridgeStatus';
 import { lowerWithoutTelemetry } from './ChargeControl';
+import { isAtHome } from './Places';
 import { createSilenceNotifier, SILENT_MS } from './SilenceNotifier';
 import { getLatestTeslaSnapshot, refreshTeslaSnapshot } from './TeslaSnapshot';
 

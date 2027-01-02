@@ -10,11 +10,13 @@ import { readCarIcons } from '../util/CarIcons';
 import { describeError } from '../util/SafeError';
 import { JSDOM } from 'jsdom';
 import { createEmptyTeslaMate, TeslaMateResponse } from '../types/TeslaMateResponse';
+import { getActivePlace } from './Places';
 import { getDistanceKm, toLocalDateTimeTH } from '../util/Helper';
 
 const notChargeStatus: string[] = ['offline', 'sleep'];
 const chargingStatus: string[] = ['charging'];
 let lastDistanceFromHomeKm: number | null = null;
+let measuredFrom: string | null = null; // the active place of that distance
 let waypointName: string = '';
 // Published over MQTT, so the text stays as Home Assistant already knows it; the web UI hides it.
 export const UNKNOWN_ROAD = 'ไม่ทราบชื่อถนน';
@@ -72,21 +74,8 @@ const getDistanceFromHomeKm = (lat?: number, lng?: number): number | null => {
   if (lat === undefined || lng === undefined) return null;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)
     || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  const coordinates = AppConfig.HOME_LOCATION?.split(',').map(value => value.trim());
-  if (!coordinates) return null;
-  if (coordinates.length !== 2 || coordinates.some(value => value === '')) {
-    console.warn('Invalid HOME_LOCATION format. Use "lat,lon"');
-    return null;
-  }
-
-  const [homeLat, homeLon] = coordinates.map(Number);
-  if (!Number.isFinite(homeLat) || !Number.isFinite(homeLon)
-    || Math.abs(homeLat) > 90 || Math.abs(homeLon) > 180) {
-    console.warn('Invalid HOME_LOCATION coordinates');
-    return null;
-  }
-
-  return getDistanceKm({ lat, lon: lng }, { lat: homeLat, lon: homeLon });
+  const place = getActivePlace();
+  return place && getDistanceKm({ lat, lon: lng }, { lat: place.lat, lon: place.lng });
 };
 
 // Null while OSRM works. Logged only on a change, because the car is polled every few seconds.
@@ -111,7 +100,7 @@ const describeOsrmError = (error: unknown): string => {
 const getPreferredDistanceFromHomeKm = async (lat?: number, lng?: number): Promise<number | null> => {
   const fallback = getDistanceFromHomeKm(lat, lng);
   if (fallback === null) return null;
-  const [homeLat, homeLon] = AppConfig.HOME_LOCATION!.split(',').map(Number);
+  const { lat: homeLat, lng: homeLon } = getActivePlace()!;
   const radius = AppConfig.OSRM_MAX_SNAP_DISTANCE_METERS;
   const timeout = AppConfig.OSRM_TIMEOUT_MS;
   if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(timeout) || timeout <= 0) {
@@ -278,7 +267,13 @@ const getTeslaMateInfo = async (): Promise<TeslaMateResponse | null> => {
     const dom = new JSDOM(res.data);
     const tesla = parseTeslaMateHtml(dom);
     const isMoving = typeof tesla.speed === 'number' && Number.isFinite(tesla.speed) && tesla.speed > 0;
-    if (isMoving) {
+    const place = getActivePlace();
+    const from = place ? `${place.lat},${place.lng}` : '';
+    // Another active place: the kept distance is wrong, so measure once even while parked.
+    const placeChanged = measuredFrom !== null && from !== measuredFrom;
+    if (placeChanged) lastDistanceFromHomeKm = null;
+    measuredFrom = from;
+    if (isMoving || placeChanged) {
       const distance = await getPreferredDistanceFromHomeKm(tesla.lat, tesla.lng);
       if (distance !== null) {
         lastDistanceFromHomeKm = Number(distance.toFixed(3));

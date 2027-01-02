@@ -6,6 +6,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { SettingsStore } from '../services/SettingsStore';
 import { CAR_COMMANDS, CarCommand } from '../types/CarCommand';
+import { Places } from '../types/Places';
 import { Settings } from '../types/Settings';
 import { LogBuffer, LogEntry } from '../util/LogBuffer';
 import { Auth } from './Auth';
@@ -28,6 +29,7 @@ export interface WebServerOptions {
   getEnergy: () => object;
   getFtRate: () => Promise<FtRate | null>; // from the utility's page; null when it cannot be read
   onSettingsChanged: (before: Settings, after: Settings, ftFrom: string | null) => void;
+  onPlacesChanged: (places: unknown) => Places; // throws when they are invalid
   onChargeRequest: () => void;
   onCarCommand: (command: CarCommand) => Promise<string | null>; // an error, or null
 }
@@ -141,6 +143,18 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
       options.onSettingsChanged(before, saved, ftFrom ?? null);
       if ('chargeMode' in patch || 'bypassAmps' in patch) options.onChargeRequest();
       console.log('Settings changed from the web:', JSON.stringify(patch));
+      statusEvents.emit('change');
+      return saved;
+    } catch (error: unknown) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+  });
+
+  app.put('/api/places', { preHandler: requireLogin }, async (request, reply) => {
+    try {
+      const saved = options.onPlacesChanged(request.body);
+      // Names only: the logs need no coordinates.
+      console.log(`Places changed from the web: ${saved.list.length}; distance from ${saved.list[saved.active].name}, solar home ${saved.list[saved.solar].name}`);
       statusEvents.emit('change');
       return saved;
     } catch (error: unknown) {

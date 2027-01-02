@@ -8,6 +8,7 @@
   import { power } from './energy';
   import { locale, t } from './i18n.svelte';
   import { MDI } from './mdi';
+  import { placeName } from './places';
 
   let { car, charger, stale }: { car: Status['car']; charger: Status['charger']; stale: boolean } = $props();
 
@@ -65,7 +66,7 @@
       <p class={['status', { bad: message?.bad }]} role="status">{@render icon(MDI.bolt)}<span>{message?.text ?? (car?.status || t('No data'))}</span></p>
       <p>{t('Mileage')}: {car && car.mileageKm > 0 ? car.mileageKm.toLocaleString('en-US') : '–'} km</p>
       <p>{t('Range')}: {fixed(car?.rangeKm, 0)} km</p>
-      {#if distance}<p><a href={directions} target="_blank" rel="noreferrer" title={t('Directions to the car')}>{t('From home')}: {distance}</a></p>{/if}
+      {#if distance}<p><a href={directions} target="_blank" rel="noreferrer" title={t('Directions to the car')}>{t('From {place}', { place: placeName(car?.distanceFrom ?? '') })}: {distance}</a></p>{/if}
       {#if driving && car?.road}<p class="road" title={car.road}>{car.road}</p>{/if}
       {#if charging && charged}<p>{t('Charged')}: <b class="blue">{charged}</b></p>{/if}
     </div>
@@ -104,7 +105,7 @@
         {#if locked !== null}<span class={{ blue: !locked }}>{@render icon(locked ? MDI.lock : MDI.unlock, t(locked ? 'Locked' : 'Unlocked'))}</span>{/if}
         {#if car && car.sentryMode !== null}<span class={{ red: !car.sentryMode }}>{@render icon(car.sentryMode ? MDI.shieldOn : MDI.shieldOff, t(car.sentryMode ? 'Sentry on' : 'Sentry off'))}</span>{/if}
         {#if car}{@render icon(car.pluggedIn ? MDI.plug : MDI.unplugged, t(car.pluggedIn ? 'Plugged in' : 'Unplugged'))}{/if}
-        {#if car?.atHome}<span>{t('Home')}</span>{/if}
+        {#if car?.atPlace}<span>{placeName(car.atPlace)}</span>{/if}
       </p>
       {#if warm}<p class="outside"><span>{@render icon(MDI.thermometer)}{fixed(car?.outsideC)} °C</span>{t('outside temp')}</p>{/if}
     </div>

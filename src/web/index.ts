@@ -5,6 +5,7 @@ import { rearmChargeCommand, sendWebCommand } from '../services/ChargeControl';
 import { energyMeter } from '../services/EnergyMeter';
 import { fetchFtRate } from '../services/FtRate';
 import { history } from '../services/History';
+import { placesStore } from '../services/Places';
 import { settingsStore } from '../services/Settings';
 import { tariffHistory } from '../services/TariffHistory';
 import { logBuffer } from '../util/LogBuffer';
@@ -35,6 +36,7 @@ export const startWebServer = async (): Promise<void> => {
       getEnergy: () => energyMeter.report(),
       getFtRate: fetchFtRate,
       onSettingsChanged: (before, after, ftFrom) => tariffHistory.settingsChanged(before, after, ftFrom),
+      onPlacesChanged: (places) => placesStore.save(places),
       onChargeRequest: rearmChargeCommand,
       onCarCommand: sendWebCommand,
     });

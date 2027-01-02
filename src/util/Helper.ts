@@ -8,8 +8,7 @@ import path from 'path';
 import fs from 'fs';
 import axios from 'axios';
 import https from 'https';
-import { LatLon, TeslaMateResponse } from '../types/TeslaMateResponse';
-import { AppConfig } from '../constants/Constants';
+import { LatLon } from '../types/TeslaMateResponse';
 
 const httpsAgent = new https.Agent({
   rejectUnauthorized: false,
@@ -155,22 +154,4 @@ const getDistanceKm = (a: LatLon, b: LatLon) => {
   return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
-const isAtHome = (testlaInfo: TeslaMateResponse | null): boolean => {
-  if (!testlaInfo?.lat || !testlaInfo?.lng) return true;
-
-  const raw = AppConfig.HOME_LOCATION;
-  if (!raw) throw new Error('HOME_LOCATION is not set');
-
-  const [h_lat, h_lon] = raw.split(',').map(v => parseFloat(v.trim()));
-
-  if (isNaN(h_lat) || isNaN(h_lon)) throw new Error('Invalid HOME_LOCATION format. Use "lat,lon"');
-
-  const homeLocation = { lat: h_lat, lon: h_lon };
-  const currentLocation = { lat: testlaInfo.lat, lon: testlaInfo.lng };
-  const distance = getDistanceKm(currentLocation, homeLocation);
-
-  const radiusKm = AppConfig.HOME_RADIUS_KM;
-  return distance < radiusKm;
-}
-
-export { saveFile, ensureDirectoryExistence, extractText, removeSpecialCharacter, truncateString, toSafeNumber, getRandomValues, isInTimeWindow, toLocalDateTimeTH, getAuthorHeader, dateToLocalDateTimeTH, getDistanceKm, isAtHome };
+export { saveFile, ensureDirectoryExistence, extractText, removeSpecialCharacter, truncateString, toSafeNumber, getRandomValues, isInTimeWindow, toLocalDateTimeTH, getAuthorHeader, dateToLocalDateTimeTH, getDistanceKm };

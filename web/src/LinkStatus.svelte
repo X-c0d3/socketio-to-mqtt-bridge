@@ -3,6 +3,7 @@
   import type { Status } from './bridge.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import { power } from './energy';
+  import { placeName } from './places';
   import { dayTime, fixed, SLOW_MS, STALE_MS, uptime } from './format';
 
   let { status, now }: { status: Status; now: number } = $props();
@@ -59,7 +60,7 @@
           [t('Range'), unit(car.rangeKm, 0, 'km')],
           [t('Speed'), car.speedKmh ? unit(car.speedKmh, 0, 'km/h') : ''],
           [t('Inside / outside'), `${fixed(car.insideC)} / ${fixed(car.outsideC)} °C`],
-          [t('Location'), car.atHome ? t('At home') : car.lat === null ? '' : t('Away')],
+          [t('Location'), car.atPlace ? placeName(car.atPlace) : car.lat === null ? '' : t('Away')],
           [t('Doors'), car.isLocked ? t('Locked') : t('Unlocked')],
           [t('Odometer'), car.mileageKm > 0 ? `${car.mileageKm.toLocaleString('en-US')} km` : ''],
           [t('Software'), car.version],

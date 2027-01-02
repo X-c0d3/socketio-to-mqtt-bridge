@@ -1,4 +1,5 @@
 import type { CarCommand } from '../../src/types/CarCommand';
+import type { Places } from '../../src/types/Places';
 import type { PastRates } from '../../src/types/Settings';
 import type { FtRate } from '../../src/types/FtRate';
 import type { CarOpenings } from '../../src/types/CarOpenings';
@@ -31,6 +32,7 @@ export interface Status {
     chargeLimit: number;
     rangeKm: number;
     distanceFromHomeKm: number | null;
+    distanceFrom: string; // the active place
     remainingTime: string;
     insideC: number;
     outsideC: number;
@@ -48,7 +50,7 @@ export interface Status {
     lng: number | null;
     speedKmh: number | null;
     road: string;
-    atHome: boolean;
+    atPlace: string; // the saved place where the car is, or ''
     place: { road: string; near: string; area: string } | null;
     chargerPower: string;
     charged: string;
@@ -78,6 +80,7 @@ export interface Status {
   settings: Settings;
   settingsError: string | null;
   pastRates: PastRates[]; // of finished bills
+  places: Places;
   loginRequired: boolean;
 }
 
@@ -226,6 +229,18 @@ export const sendCarCommand = async (command: CarCommand): Promise<string | null
   try {
     const response = await request('POST', '/api/car-command', { command });
     return response.ok ? null : (await response.json()).error ?? t('Command failed');
+  } catch {
+    return t('Cannot reach the bridge');
+  }
+};
+
+export const savePlaces = async (places: Places): Promise<string | null> => {
+  try {
+    const response = await request('PUT', '/api/places', places);
+    const body = await response.json();
+    if (!response.ok) return body.error ?? t('Could not save');
+    if (bridge.status) bridge.status.places = body;
+    return null;
   } catch {
     return t('Cannot reach the bridge');
   }

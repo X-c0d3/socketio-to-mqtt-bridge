@@ -5,41 +5,22 @@ import { reservedForLowering } from './ChargeController';
 import { energyMeter, readMeter } from './EnergyMeter';
 import { history } from './History';
 import { MaxSkyValues } from './MaxSky';
+import { findPlace, getActivePlace, placesStore } from './Places';
 import { settingsStore } from './Settings';
 import { getFleetTokenInfo } from './TeslaFleetApi';
 import { UNKNOWN_ROAD } from './TeslaMate';
 import { getLatestTeslaSnapshot } from './TeslaSnapshot';
 import { AppConfig } from '../constants/Constants';
 import { Position } from '../types/Place';
-import { TeslaMateResponse } from '../types/TeslaMateResponse';
-import { isAtHome } from '../util/Helper';
 import { createCarOpenings } from './CarOpenings';
 import { tariffHistory } from './TariffHistory';
 
 const numberOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
-// isAtHome assumes home without coordinates and throws without HOME_LOCATION; the page must do neither.
-// Checked again only when the position changes, so a parked car costs nothing.
-// Null: it cannot be told, because the position or a valid home is missing.
-let homeCheck: { position: string; atHome: boolean | null } = { position: '', atHome: null };
-const checkAtHome = (teslaMate: TeslaMateResponse): boolean | null => {
-  if (!teslaMate.lat || !teslaMate.lng || !AppConfig.HOME_LOCATION || !Number.isFinite(AppConfig.HOME_RADIUS_KM)) return null;
-  const position = `${teslaMate.lat},${teslaMate.lng}`;
-  if (position === homeCheck.position) return homeCheck.atHome;
-  let atHome: boolean | null = null;
-  try {
-    atHome = isAtHome(teslaMate);
-  } catch {
-    // Invalid HOME_LOCATION; TeslaMate.ts already warns about it.
-  }
-  homeCheck = { position, atHome };
-  return atHome;
-};
-
-// Where the car is, but only when it is certainly away from home: this position goes to a public service.
+// Where the car is, but only when it is certainly at none of the saved places: this position goes to a public service.
 const getAwayPosition = (): Position | null => {
   const { teslaMate, fetchedAt } = getLatestTeslaSnapshot();
-  if (!teslaMate?.lat || !teslaMate.lng || Date.now() - fetchedAt > 60000 || checkAtHome(teslaMate) !== false) return null;
+  if (!teslaMate?.lat || !teslaMate.lng || Date.now() - fetchedAt > 60000 || findPlace(teslaMate) !== '') return null;
   return { lat: teslaMate.lat, lng: teslaMate.lng };
 };
 // Called for an open page only, so that nothing is asked while nobody looks.
@@ -126,6 +107,7 @@ export const getBridgeStatus = () => {
       chargeLimit: teslaMate.charge_limit,
       rangeKm: teslaMate.range_rated,
       distanceFromHomeKm: teslaMate.distanceFromHomeKm,
+      distanceFrom: getActivePlace()?.name ?? '',
       remainingTime: teslaMate.remaining_time,
       insideC: teslaMate.temp_inside,
       outsideC: teslaMate.temp_outside,
@@ -143,7 +125,7 @@ export const getBridgeStatus = () => {
       lng: numberOrNull(teslaMate.lng),
       speedKmh: numberOrNull(teslaMate.speed),
       road: teslaMate.waypoint_name === UNKNOWN_ROAD ? '' : teslaMate.waypoint_name,
-      atHome: checkAtHome(teslaMate) === true,
+      atPlace: findPlace(teslaMate) || '',
       place: carPlace.get(getAwayPosition()),
       chargerPower: teslaMate.charger_power,
       charged: teslaMate.charged,
@@ -173,5 +155,6 @@ export const getBridgeStatus = () => {
     settings,
     settingsError: settingsStore.getError(),
     pastRates: tariffHistory.get(),
+    places: placesStore.get(),
   };
 };

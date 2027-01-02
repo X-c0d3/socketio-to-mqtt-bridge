@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { History } from '../services/History';
+import { validatePlaces } from '../services/PlacesStore';
 import { SettingsStore } from '../services/SettingsStore';
 import { FtRate } from '../types/FtRate';
 import { LogBuffer, redactSecrets } from '../util/LogBuffer';
@@ -33,6 +34,7 @@ const setup = async (password: string | undefined = PASSWORD) => {
     getEnergy: () => ({ since: null, days: [] }),
     getFtRate: async () => state.ftRate,
     onSettingsChanged: (before, after, ftFrom) => { state.changes.push([before.ftRate, after.ftRate, ftFrom]); },
+    onPlacesChanged: validatePlaces,
     onChargeRequest: () => { state.chargeRequests++; },
     onCarCommand: async (command) => { state.commands.push(command); return state.commandError; },
   });
@@ -49,6 +51,18 @@ test('the Ft rate is passed on, or an error when it cannot be read', async () =>
   assert.equal((await app.inject({ url: '/api/ft-rate', headers })).statusCode, 502);
   state.ftRate = { rate: 0.1623, from: '2027-01', to: '2027-04' };
   assert.deepEqual((await app.inject({ url: '/api/ft-rate', headers })).json(), state.ftRate);
+  await app.close();
+});
+
+test('places need a login, and invalid ones are refused', async () => {
+  const { app, login } = await setup();
+  const places = { list: [{ name: 'Home', lat: 13.7563, lng: 100.5018 }], active: 0, solar: 0 };
+  const put = async (payload: object, headers: Record<string, string>) => (await app.inject({ method: 'PUT', url: '/api/places', headers, payload })).statusCode;
+  assert.equal(await put(places, {}), 401);
+  const cookie = await login();
+  assert.equal(await put(places, { cookie }), 200);
+  assert.equal(await put({ ...places, active: 3 }, { cookie }), 400);
+  assert.equal(await put(places, { cookie, origin: 'http://elsewhere.example' }), 403);
   await app.close();
 });
 
