@@ -125,7 +125,7 @@
   <div class="gauge">
     <Gauge label={t('Charging current')} value={charger ? amps : null} max={MAX_GAUGE} text={charger ? fixed(amps, 0) : '–'} unit="A"
       segments={[{ to: minAmps, color: 'var(--g-blue)' }, { to: maxAmps, color: 'var(--g-green)' }, { to: MAX_GAUGE, color: 'var(--g-orange)' }]} />
-    <p class="muted num">{#if charger?.charging}{power(kw).join(' ')} · {fixed(charger.volts, 0)} V{:else if charger}{t('Not charging')}{:else}{t('No data')}{/if}{#if charger?.hz}{' · '}{fixed(charger.hz, 2)} Hz{/if}</p>
+    <p class="muted num">{#if charger?.charging}{power(kw).join(' ')}{:else if charger}{t('Not charging')}{:else}{t('No data')}{/if}{#if charger?.volts}{' · '}{fixed(charger.volts)} V{/if}{#if charger?.hz}{' · '}{fixed(charger.hz, 2)} Hz{/if}</p>
   </div>
 
   <div class="modes" role="group" aria-label={t('Tesla charging control')}>
