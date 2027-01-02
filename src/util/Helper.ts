@@ -169,7 +169,7 @@ const isAtHome = (testlaInfo: TeslaMateResponse | null): boolean => {
   const currentLocation = { lat: testlaInfo.lat, lon: testlaInfo.lng };
   const distance = getDistanceKm(currentLocation, homeLocation);
 
-  const radiusKm = AppConfig.HOME_RADIUS_KM; //200 meters default radius
+  const radiusKm = AppConfig.HOME_RADIUS_KM;
   return distance < radiusKm;
 }
 

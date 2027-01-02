@@ -38,7 +38,7 @@
     { title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
       { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
     ] },
-    { title: 'Electricity bill', hint: 'Rates before VAT; changes also apply to past days', icon: 'bill', fields: [
+    { title: 'Electricity bill', hint: 'Rates before VAT, the same for PEA and MEA homes; changes also apply to past days', icon: 'bill', fields: [
       { key: 'touPeakRate', label: 'On-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'touOffPeakRate', label: 'Off-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'tierLimit1', label: 'Tier 1 up to', unit: 'units', min: 1, max: 100000, tariff: 'tiered' },

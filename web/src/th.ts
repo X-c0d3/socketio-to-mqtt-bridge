@@ -329,7 +329,7 @@ export const th = {
   'Notifications': 'การแจ้งเตือน',
   'One Telegram message per drop; 0 turns it off': 'ส่ง Telegram ครั้งเดียวต่อการลดลงหนึ่งรอบ ใส่ 0 เพื่อปิด',
   'Electricity bill': 'ค่าไฟ',
-  'Rates before VAT; changes also apply to past days': 'เรตก่อน VAT แก้แล้วยอดย้อนหลังจะคิดใหม่ด้วย',
+  'Rates before VAT, the same for PEA and MEA homes; changes also apply to past days': 'เรตก่อน VAT บ้านในเขต PEA และ MEA ใช้เรตเดียวกัน แก้แล้วยอดย้อนหลังจะคิดใหม่ด้วย',
   'On-Peak': 'On-Peak',
   'Off-Peak': 'Off-Peak',
   'Ft per unit': 'Ft ต่อหน่วย',

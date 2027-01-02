@@ -5,6 +5,30 @@
 Charges a Tesla from spare solar power, and bridges home energy devices from Socket.IO to
 Home Assistant over MQTT. The package and container are named `solarflow`.
 
+## Setup
+
+Settings for your own devices and accounts come from an env file. Copy the sample and fill it in; git ignores the copy.
+
+With Docker Compose:
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+On your computer, with Node.js 20 or later (`npm start` sends no charging commands by default):
+
+```sh
+cp .env.example .env.local
+npm install
+npm run build:web
+npm start
+```
+
+Charging control also needs `data/token.json` with your Tesla Fleet API tokens. The device names
+(`Huawei_SUN2000_10K_LC0`, `LVTOPSUN_BATTERY`, `PowerBackup`) are fixed in `src/index.ts` and must match those sent by your
+Socket.IO server.
+
 ## Web UI
 
 The bridge serves a one-page dashboard (energy flow, charging, car, LVTOPSUN battery, Huawei inverter, 24-hour energy and battery level charts, settings, and live console logs) on port
@@ -119,6 +143,12 @@ changes apply without a restart, and omitted keys keep their defaults:
 | `serviceCharge` (THB per month) / `vatPercent` | 24.62 / 7 |
 | `billingDay` | 28; first day of a new bill, 1-28 |
 | `offPeakDays` | Public holidays charged Off-Peak all day, besides weekends: `MM-DD` every year or `YYYY-MM-DD`, separated by commas. Add the lunar holidays (Makha, Visakha, Asalha, Khao Phansa) every year |
+
+The default rates are those of homes at low voltage, which are the same for PEA (provinces) and MEA (Bangkok,
+Nonthaburi, Samut Prakan), so there is no utility to choose (checked January 2027 against the
+[PEA tariff](https://www.pea.co.th/our-services/tariff)). Ft changes every four months: update `ftRate` then. The tiered
+tariff for homes that use up to 150 kWh a month (type 1.1.1, lower first tiers and a service charge of 8.19 THB) is
+not calculated separately.
 
 Amps must be 5-32. Only use values that your car, breaker, and wiring support.
 An invalid edit is ignored; an invalid file at startup means Bypass until fixed.
@@ -262,6 +292,10 @@ Source: [OSRM Docker setup](https://github.com/Project-OSRM/osrm-backend#using-d
 Map data: [Geofabrik Thailand](https://download.geofabrik.de/asia/thailand.html),
 from OpenStreetMap contributors under ODbL; preserve applicable attribution
 when displaying or distributing results.
+
+## License
+
+[MIT](LICENSE). Map data, fonts, and icons keep the licenses of their owners.
 
 ```
 VDO Review

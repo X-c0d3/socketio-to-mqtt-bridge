@@ -45,7 +45,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Notifications announce a charging change before the API result.
 - Config is not validated at startup; numeric env values may become NaN or invalid sample counts. Validate inputs when extending configuration.
 - Shutdown (SIGINT and Docker's SIGTERM) saves `energy.json`, then exits immediately without awaiting MQTT flushing or in-flight commands.
-- No `.dockerignore` exists. `COPY . .` can put local env/token files into builder layers. `.gitignore` ignores `.env.local` and `token.json`, but not all `.env*` files.
+- `.dockerignore` keeps `.env*` and `data` out of the image. `.gitignore` ignores every `.env*` file except `.env.example`, the sample; add new variables there, without real values.
 
 ## BUILD / LINT / TEST COMMANDS
 - Install dependencies: `npm install`
@@ -66,7 +66,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Tesla enrichment/control vars: `TESLAMATE_URL`, `TESLA_WALLCONNECTOR_URL`, `TESLA_CLIENT_ID`, `TESLA_CLIENT_SECRET`, `TESLA_OAUTH_BASE`, `TESLA_API_BASE`, `TESLA_PROXY_BASE`, `TESLA_VIN`, and `HOME_LOCATION` (`lat,lon`). Telegram uses `TELEGRAM_API_KEY` / `TELEGRAM_CHAT_ID`; LINE uses `LINE_TOKEN` / `LINE_SENDER_ID` and is not called by the current bridge flow.
 - Env files and `data/token.json` resolve relative to `process.cwd()`; run from the repository root. Existing process env values take precedence over dotenv defaults.
 - `data/token.json` must exist before invoking Tesla Fleet APIs; it stores OAuth tokens plus the daily command counter.
-- Never commit `.env*` or `data/token.json`. Compose has an active `env_file: .env` (on the server, `.env` holds the real values; the committed one is a sample) and a commented configuration containing credential-like values; never assume these are fake or reuse them.
+- Never commit `.env*` or `data/token.json`. Compose has an active `env_file: .env` (on the server, `.env` holds the real values and is not in git).
 - Persisted Fleet fields include `access_token`, `refresh_token`, `expires_at` (epoch milliseconds), `dailyCounter`, and `lastUpdate` (ISO date); refresh also writes `expires_in` and `id_token`. Do not open real token files for routine analysis/tests.
 - MQTT topics follow `MQTT_TOPIC_BASE/${deviceKey}/state`; publishing is active with `{ qos: 1, retain: true }` in `src/index.ts`.
 - The `publishInterval` setting (default 3000 ms) throttles per-device MQTT publishes, and with them the pace of the charging samples.

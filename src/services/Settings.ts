@@ -28,7 +28,7 @@ export const settingsStore = new SettingsStore(path.join(process.cwd(), 'data', 
   tierRate1: 3,
   tierRate2: 4.1584,
   tierRate3: 4.3583,
-  // PEA/MEA residential TOU below 22 kV; Ft and the service charge as in the user's Home Assistant card (2027-01)
+  // Residential TOU at low voltage, the same for PEA and MEA (checked 2027-01); Ft is for January to April 2027
   touPeakRate: 5.7982,
   touOffPeakRate: 2.6369,
   ftRate: 0.1623,
