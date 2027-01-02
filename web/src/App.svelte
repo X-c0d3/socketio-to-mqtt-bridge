@@ -78,7 +78,7 @@
         </div>
       </div>
       <div class="side">
-        {#if !logsOpen}<BillPanel settings={status.settings} {now} />{/if}
+        {#if !logsOpen}<BillPanel settings={status.settings} {now} {energy} />{/if}
         <Logs bind:open={logsOpen} />
       </div>
     </main>

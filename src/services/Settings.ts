@@ -21,6 +21,13 @@ export const settingsStore = new SettingsStore(path.join(process.cwd(), 'data', 
   maxDailyCommands: 330,
   publishInterval: 3000, // ms
   lowBatteryAlert: 25, // %
+  tariffMode: 'tou',
+  // Residential above 150 kWh a month (type 1.2), since the bills of September 2026
+  tierLimit1: 200,
+  tierLimit2: 400,
+  tierRate1: 3,
+  tierRate2: 4.1584,
+  tierRate3: 4.3583,
   // PEA/MEA residential TOU below 22 kV; Ft and the service charge as in the user's Home Assistant card (2027-01)
   touPeakRate: 5.7982,
   touOffPeakRate: 2.6369,

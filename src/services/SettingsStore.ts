@@ -34,6 +34,12 @@ const VALIDATORS: Record<keyof Settings, Validator> = {
   maxDailyCommands: intBetween(10, 5000),
   publishInterval: intBetween(1000, 30000),
   lowBatteryAlert: intBetween(0, 90),
+  tariffMode: (value) => value === 'tou' || value === 'tiered',
+  tierLimit1: intBetween(1, 100000),
+  tierLimit2: intBetween(1, 100000),
+  tierRate1: numberBetween(0, 100),
+  tierRate2: numberBetween(0, 100),
+  tierRate3: numberBetween(0, 100),
   touPeakRate: numberBetween(0, 100),
   touOffPeakRate: numberBetween(0, 100),
   ftRate: numberBetween(-10, 10), // Ft can be a discount
@@ -57,6 +63,7 @@ export const validateOverrides = (raw: unknown, defaults: Settings): Partial<Set
   }
   if (merged.chargeHourStart >= merged.chargeHourEnd) throw new Error('chargeHourStart must be before chargeHourEnd');
   if (merged.zeroThreshold > merged.importThreshold) throw new Error('zeroThreshold must not exceed importThreshold');
+  if (merged.tierLimit1 >= merged.tierLimit2) throw new Error('tierLimit1 must be below tierLimit2');
   return raw as Partial<Settings>;
 };
 

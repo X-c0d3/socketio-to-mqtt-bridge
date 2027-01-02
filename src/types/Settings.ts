@@ -2,6 +2,9 @@
 // The mode affects only charging commands, never telemetry or MQTT publishing.
 export type ChargeMode = 'solar' | 'bypass';
 
+// tou: by time of day. tiered: the more used in a billing period, the higher the rate.
+export type TariffMode = 'tou' | 'tiered';
+
 export interface Settings {
   chargeMode: ChargeMode;
   bypassAmps: number | null;
@@ -24,6 +27,12 @@ export interface Settings {
   lowBatteryAlert: number; // %; Telegram message when the home battery drops to this, 0 = off
 
   // Electricity bill in the web UI; THB without VAT
+  tariffMode: TariffMode;
+  tierLimit1: number; // kWh per billing period up to which tierRate1 applies, then tierRate2 up to tierLimit2
+  tierLimit2: number;
+  tierRate1: number; // per kWh
+  tierRate2: number;
+  tierRate3: number;
   touPeakRate: number; // per kWh
   touOffPeakRate: number; // per kWh
   ftRate: number; // per kWh

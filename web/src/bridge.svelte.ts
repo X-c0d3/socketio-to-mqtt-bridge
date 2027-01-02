@@ -61,8 +61,9 @@ export interface Status {
     at: number;
   } | null;
   auto: AutoState | null;
+  commandsEnabled: boolean;
   commands: { used: number; limit: number; reserved: number };
-  fleetToken: { expiresAt: number; refreshedAt: number | null; lastUpdateAt: number | null; failure: { attempts: number; retryAt: number } | null } | null;
+  fleetToken: { expiresAt: number; refreshedAt: number | null; lastUpdateAt: number | null; renewal: boolean; failure: { attempts: number; retryAt: number } | null } | null;
   settings: Settings;
   settingsError: string | null;
   loginRequired: boolean;

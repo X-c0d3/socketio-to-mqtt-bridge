@@ -4,6 +4,7 @@
   # Web Site: https://www.rockdevper.com
 */
 
+import { AppConfig } from '../constants/Constants';
 import { isInTimeWindow, toLocalDateTimeTH } from '../util/Helper';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { createChargeController } from './ChargeController';
@@ -28,8 +29,14 @@ const controller = createChargeController({
   now: Date.now,
 });
 
-export const solarChargingControl = controller.process;
-export const lowerWithoutTelemetry = controller.lowerWithoutTelemetry;
+if (!AppConfig.TESLA_COMMANDS) console.log('ℹ️ Tesla charging commands are off (TESLA_COMMANDS)');
+
+// With commands off the controller never runs, so it sends no charging notifications and counts nothing either.
+export const solarChargingControl: typeof controller.process = async (...args) =>
+  AppConfig.TESLA_COMMANDS ? controller.process(...args) : controller.getCounter();
+export const lowerWithoutTelemetry: typeof controller.lowerWithoutTelemetry = async (...args) => {
+  if (AppConfig.TESLA_COMMANDS) await controller.lowerWithoutTelemetry(...args);
+};
 export const getFleetApiCounter = controller.getCounter;
 export const getAutoState = controller.getAutoState;
 export const rearmChargeCommand = controller.rearm;

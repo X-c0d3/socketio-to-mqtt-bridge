@@ -4,12 +4,14 @@ export interface TokenKeeperDeps {
   now: () => number;
   expiresAt: () => number;
   reload: () => Promise<void>; // reads the stored token again; may update expiresAt
+  canRefresh: boolean; // false: only read the stored token again, never renew it
   refresh: () => Promise<void>; // must update the value of expiresAt
   notify: (message: string) => Promise<void>;
   formatTime: (time: number) => string;
 }
 
 const REFRESH_BEFORE_MS = 30 * 60 * 1000;
+const RELOAD_MS = 60 * 1000; // how often the stored token is read again when it may not be renewed here
 const RETRY_AFTER_MS = [1, 5, 15].map((minutes) => minutes * 60 * 1000); // then every 15 minutes
 
 const needsNewLogin = (error: any): boolean => ['login_required', 'invalid_grant'].includes(error?.response?.data?.error);
@@ -43,6 +45,11 @@ export const createTokenKeeper = (deps: TokenKeeperDeps) => {
       return;
     }
 
+    if (!deps.canRefresh) {
+      retryAt = deps.now() + RELOAD_MS;
+      return;
+    }
+
     if (!failures) await deps.notify('Access token has expired → Refresh...');
     try {
       await deps.refresh();
@@ -73,6 +80,7 @@ export const createTokenKeeper = (deps: TokenKeeperDeps) => {
     }
     // Until it really expires, the old token still works.
     if (deps.now() >= deps.expiresAt()) {
+      if (!deps.canRefresh) throw new Error('Access token expired, and TESLA_TOKEN_REFRESH is off; copy a valid access token into data/token.json');
       throw new Error(`Access token expired; next refresh attempt at ${deps.formatTime(retryAt)}`);
     }
   };

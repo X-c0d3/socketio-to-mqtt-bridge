@@ -31,10 +31,14 @@ it, "Solar" is the inverter's PV input.
 
 The electricity bill card shares its place with the console logs: opening the logs hides it. It shows the last
 7 days or the last 6 bills (a bill starts on `billingDay` and is named after the month in which it ends): grid
-import, the whole home's use, and what solar saved. Select a bar to see one day or bill. The amounts are estimates from the
-inverter's lifetime counters and the TOU rates in the settings, not the utility's bill. Daily totals are kept in
+import, the whole home's use, and what solar saved. Above them are the live power, voltage and current of the grid and
+the home (current is calculated as power / voltage), and their power over the last 6, 12 or 24 hours (in memory only). Select a bar to see one day or bill. The amounts are estimates from the
+inverter's lifetime counters and the rates in the settings (TOU or tiered; tiers fill up over the
+billing period, so its later days can cost more per unit), not the utility's bill. Daily totals are kept in
 `data/energy.json`, written every 10 minutes. They survive restarts, and use while the bridge was
 off is added when it is back, spread evenly over that time. Counting starts with the first run of this version.
+"This bill" estimates the grid cost of the whole running period: days without complete data get the average use of the
+last 14 complete days, so it appears after the first full day.
 
 The car location card needs no API key: Leaflet with a satellite view (Esri) and a road
 map (OpenStreetMap). The browser needs internet access, and those map servers can tell
@@ -100,6 +104,9 @@ changes apply without a restart, and omitted keys keep their defaults:
 | `maxDailyCommands` | 330 (10% of it, at most 30, is kept for lowering) |
 | `publishInterval` (ms) | 3000; shortest time between MQTT messages of one device, 1000-30000 |
 | `lowBatteryAlert` (%) | 25; one Telegram message when the home battery drops to this, and again only after it recovers 5% above it; 0-90, 0 = off |
+| `tariffMode` | `tou`; `tiered` is the normal residential tariff |
+| `tierLimit1` / `tierLimit2` (kWh per bill) | 200 / 400 |
+| `tierRate1` / `tierRate2` / `tierRate3` (THB per kWh) | 3 / 4.1584 / 4.3583 (type 1.2, since the bills of September 2026) |
 | `touPeakRate` / `touOffPeakRate` / `ftRate` (THB per kWh) | 5.7982 / 2.6369 / 0.1623 |
 | `serviceCharge` (THB per month) / `vatPercent` | 24.62 / 7 |
 | `billingDay` | 28; first day of a new bill, 1-28 |
@@ -107,6 +114,25 @@ changes apply without a restart, and omitted keys keep their defaults:
 
 Amps must be 5-32. Only use values that your car, breaker, and wiring support.
 An invalid edit is ignored; an invalid file at startup means Bypass until fixed.
+
+## Running a second copy for development
+
+A Tesla refresh token works once, so only the server may renew it. On every other machine, put this in `.env.local`
+before the first start:
+
+```env
+TESLA_TOKEN_REFRESH=false
+```
+
+| Variable | When not set | |
+| --- | --- | --- |
+| `TESLA_TOKEN_REFRESH` | on, everywhere | `false`: use the access token in `data/token.json` until it expires and never renew it. To continue after that, copy the file from the server |
+| `TESLA_COMMANDS` | on; off with `npm start` / `yarn start` | Charging commands. To test them in development, set `true` and set the server to Bypass for that time, or both adjust the car |
+
+The server needs neither. `npm start` sets `SOLARFLOW_DEV=true` to turn the commands off; if you start a development copy
+another way, such as with the VS Code debugger, set `TESLA_COMMANDS=false` in its `.env.local`.
+A replaced `token.json` is picked up within a minute once the old token is about to expire, otherwise at a restart.
+Every copy still publishes to MQTT and sends the other Telegram messages.
 
 ## Telegram notifications
 

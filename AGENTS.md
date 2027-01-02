@@ -38,7 +38,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 ## KNOWN LIMITATIONS TO ACCOUNT FOR
 - Control passes are single-flight. Reads and writes of `token.json` in `TeslaFleetApi.ts` go through one queue (`withTokenFile`); keep it that way, or a counter update can restore a used refresh token.
 - Tesla services return `null` on fetch failures, which skips charging control. Missing/zero coordinates currently make `isAtHome` return true.
-- `getValidToken` renews the token 30 minutes before it expires through `TokenKeeper.ts`: concurrent callers share one renewal, failures are retried after 1, 5, and then every 15 minutes, and only the first failure and the recovery are sent to Telegram. The old token stays in use until it expires. `startTokenRenewal` checks every minute, independent of telemetry, the car, and the web UI. `token.json` is read again before each renewal attempt, so tokens from a new login are picked up without a restart (within 15 minutes). New tokens that cannot be saved stay in use in memory and are saved with the next write. File writes are not atomic.
+- `getValidToken` renews the token 30 minutes before it expires through `TokenKeeper.ts`: concurrent callers share one renewal, failures are retried after 1, 5, and then every 15 minutes, and only the first failure and the recovery are sent to Telegram. The old token stays in use until it expires. `startTokenRenewal` checks every minute, independent of telemetry, the car, and the web UI. `token.json` is read again before each renewal attempt, so tokens from a new login are picked up without a restart (within 15 minutes). `TESLA_TOKEN_REFRESH=false` (default on, also with `npm start`) never renews, and only reads `token.json` again every minute near or after expiry. New tokens that cannot be saved stay in use in memory and are saved with the next write. File writes are not atomic.
 - Axios errors contain request secrets. Log them only through `describeError` (`src/util/SafeError.ts`), and never copy token values into documentation or diagnostics.
 - Fleet sets a global Axios HTTPS agent with `rejectUnauthorized: false`; importing it affects other Axios consumers too. Do not propagate this TLS bypass into new code.
 - The command counter is saved before each command, so failed attempts count. It is per installation. Daily reset uses host-local dates.
@@ -49,7 +49,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## BUILD / LINT / TEST COMMANDS
 - Install dependencies: `npm install`
-- Start in watch mode (ts-node + nodemon): `npm start`
+- Start in watch mode (ts-node + nodemon): `npm start`; by user decision it sets `SOLARFLOW_DEV=true`, which turns `TESLA_COMMANDS` off unless `.env.local` turns it on. Token renewal does not depend on it: by user decision it is off only with an explicit `TESLA_TOKEN_REFRESH=false`
 - Production build: `npm run build` (`build:server` to `dist/src`, `build:web` to `dist/web`)
 - Type-check the web UI: `npm run check:web`; web dev server with API proxy: `npm run dev:web`
 - Run compiled app locally: `node dist/src/index.js`
@@ -85,7 +85,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - `src/services/PlaceFinder.ts` / `CarPlace.ts`: names of the road, a nearby place, and the area under the map, from public Nominatim. By user decision the car's position is sent only while it is certainly away from home (`getAwayPosition` in `BridgeStatus.ts`; unknown home means no request). Asked only for an open page, at most every 200m and 15s, one request per second. For the web UI only, never in the MQTT payload. The map opens on the road view at level 16, where OpenStreetMap names places.
 - `src/services/BridgeStatus.ts`: status shown in the UI; `src/services/History.ts`: 24-hour in-memory chart data; `src/util/LogBuffer.ts`: captured console output with secret redaction. `src/util/CaptureConsole.ts` must stay the first import in `src/index.ts`.
 - `src/services/EnergyMeter.ts`: daily kWh from the differences of the Huawei lifetime counters (`gridImportEnergy`, `gridExportEnergy`, `accumulatedEnergy`), in `data/energy.json`. Whole-home use is import + produced - export. Do not integrate power instead: the counters keep the totals right across restarts. It stores kWh at 9:00-22:00 and outside, never THB or On-Peak, so changed rates and holidays apply to past days. Wrong readings are ignored; a jump that lasts 10 minutes counts as a replaced meter.
-- `src/services/ElectricityBill.ts`: pure TOU bill calculation, also imported by the web UI (use `import type` there). By user decision the monthly view follows the billing period, which starts on `billingDay` (28). `web/src/BillPanel.svelte` shows it in the place of the logs, one or the other, also by user decision.
+- `src/services/ElectricityBill.ts`: pure bill calculation for the TOU and the tiered tariff (`tariffMode`), also imported by the web UI (use `import type` there). By user decision the monthly view follows the billing period, which starts on `billingDay` (28). `web/src/BillPanel.svelte` shows it in the place of the logs, one or the other, also by user decision.
 - `src/index.ts`: MQTT + Socket.IO bridge entrypoint.
 - `src/constants/Constants.ts`: env loader and `AppConfig` definition.
 - `src/services/Wallconnector.ts`: pulls Wall Connector vitals.
@@ -153,7 +153,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## TESLA FLEET API SAFETY
 - Never log raw tokens; redact to last 4 chars if debugging.
-- Preserve the shared renewal and the retry delays in `TokenKeeper.ts`. A refresh token works once, so never run two bridges with the same `token.json`.
+- Preserve the shared renewal and the retry delays in `TokenKeeper.ts`. A refresh token works once, so never run two bridges that renew the same `token.json`; set `TESLA_TOKEN_REFRESH=false` on the second.
 - Respect the `maxDailyCommands` setting; update its default and the README if economic limits change.
 - Persist every counter mutation through `updateCommandCounter` to keep the on-disk state canonical.
 

@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import { createTokenKeeper } from './TokenKeeper';
 
 const MIN = 60000;
-const setup = (expiresInMin: number) => {
+const setup = (expiresInMin: number, canRefresh = true) => {
   const state = { now: 1e12, expiresAt: 1e12 + expiresInMin * MIN, tries: [] as number[], messages: [] as string[], error: null as unknown, stored: null as number | null };
   const start = state.now;
   const ensure = createTokenKeeper({
     now: () => state.now,
     expiresAt: () => state.expiresAt,
     reload: async () => { if (state.stored !== null) state.expiresAt = state.stored; },
+    canRefresh,
     refresh: async () => {
       state.tries.push((state.now - start) / MIN);
       await Promise.resolve();
@@ -89,6 +90,19 @@ test('a stored token that is still valid is used at startup without a renewal', 
   const { state, ensure } = setup(0);
   state.stored = state.now + 480 * MIN;
   await ensure();
+  assert.deepEqual(state.tries, []);
+  assert.deepEqual(state.messages, []);
+});
+
+test('with renewal off the token is never renewed, but a replaced one is used', async () => {
+  const { state, ensure, run } = setup(40, false);
+  assert.equal(await run(39), 0);
+  assert.ok(await run(10) > 0); // expired meanwhile
+  await assert.rejects(ensure(), /TESLA_TOKEN_REFRESH is off/);
+
+  state.stored = state.now + 480 * MIN;
+  await run(1);
+  assert.equal(await run(5), 0);
   assert.deepEqual(state.tries, []);
   assert.deepEqual(state.messages, []);
 });

@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { billingPeriod, billPeriods, isOffPeakDay } from './ElectricityBill';
+import { billingPeriod, billPeriods, currentBill, isOffPeakDay } from './ElectricityBill';
 import { EnergyMeter, readMeter, splitSpan } from './EnergyMeter';
 
 const at = (text: string) => Date.parse(`${text}:00+07:00`);
 const near = (actual: number, expected: number, tolerance = 0.005) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not ${expected}`);
 const newFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'energy-')), 'energy.json');
 const reading = (imported: number, produced: number, exported = 0) => ({ imported, produced, exported });
-const TARIFF = { touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01, 2027-05-20' };
+const TARIFF = { tariffMode: 'tou' as const, tierLimit1: 200, tierLimit2: 400, tierRate1: 3, tierRate2: 4.1584, tierRate3: 4.3583, touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01, 2027-05-20' };
 
 test('a span is cut at 9:00, 22:00 and midnight', () => {
   const parts = splitSpan(at('2027-01-04T21:00'), at('2027-01-05T10:00'));
@@ -97,4 +97,34 @@ test('a full billing period has the whole service charge', () => {
     date: new Date(Date.UTC(2026, 11, 28 + index)).toISOString().slice(0, 10), gridPeak: 0, gridRest: 0, loadPeak: 0, loadRest: 0,
   }));
   near(billPeriods(days, 'month', 1, '2027-01-27', TARIFF)[0].grid.service, 24.62, 1e-9);
+});
+
+test('tiers fill up over the billing period and start again with the next', () => {
+  const tiered = { ...TARIFF, tariffMode: 'tiered' as const };
+  const day = (date: string, kwh: number) => ({ date, gridPeak: kwh / 2, gridRest: kwh / 2, loadPeak: 0, loadRest: 0 });
+  const days = [day('2026-12-26', 500), day('2026-12-28', 150), day('2026-12-29', 100), day('2026-12-30', 200)];
+  const [, , first, second, third] = billPeriods(days, 'day', 5, '2026-12-30', tiered).map(({ grid }) => grid);
+  near(first.energy, 150 * 3);
+  near(second.energy, 50 * 3 + 50 * 4.1584);
+  near(third.energy, 150 * 4.1584 + 50 * 4.3583);
+  const [month] = billPeriods(days, 'month', 1, '2026-12-30', tiered);
+  assert.deepEqual([month.grid.tier1Kwh, month.grid.tier2Kwh, month.grid.tier3Kwh], [200, 200, 50]);
+  near(month.grid.energy, first.energy + second.energy + third.energy);
+});
+
+test('the current bill is estimated from complete days only', () => {
+  const day = (date: string, kwh: number) => ({ date, gridPeak: 0, gridRest: kwh, loadPeak: 0, loadRest: 0 });
+  const since = at('2027-01-02T09:00');
+  const started = [day('2027-01-02', 1), day('2027-01-03', 2)];
+  assert.equal(currentBill(started, since, '2027-01-03', TARIFF).estimate, null);
+
+  const days = [day('2027-01-02', 1), day('2027-01-03', 4), day('2027-01-04', 6), day('2027-01-05', 1)];
+  const bill = currentBill(days, since, '2027-01-05', TARIFF);
+  assert.deepEqual([bill.from, bill.to, bill.daysLeft], ['2026-12-28', '2027-01-27', 22]);
+  near(bill.elapsed, 9 / 31, 1e-9);
+  near(bill.soFar, (12 * (2.6369 + 0.1623) + (4 * 24.62) / 31) * 1.07);
+  near(bill.estimate!, (31 * 5 * (2.6369 + 0.1623) + 24.62) * 1.07);
+
+  const tiered = currentBill(days.map((d) => ({ ...d, gridRest: d.gridRest * 2 })), since, '2027-01-05', { ...TARIFF, tariffMode: 'tiered' });
+  near(tiered.estimate!, (200 * 3 + 110 * 4.1584 + 310 * 0.1623 + 24.62) * 1.07);
 });

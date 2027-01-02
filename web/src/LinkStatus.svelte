@@ -171,17 +171,17 @@
     const token = status.fleetToken;
     const link = { name: 'Fleet API', icon: 'key' } as const;
     if (!token) return { ...link, state: 'wait' };
-    const { expiresAt, refreshedAt, lastUpdateAt, failure } = token;
+    const { expiresAt, refreshedAt, lastUpdateAt, renewal, failure } = token;
     const { used, limit } = status.commands;
     const expired = now >= expiresAt;
     const since = (at: number | null) => (at === null ? '' : `${dayTime(at)} · ${age(at)}`);
     return {
       ...link,
       // The bridge checks the token every minute, so an expired one without a failure is about to be renewed.
-      state: failure ? 'down' : 'up',
+      state: failure || (expired && !renewal) ? 'down' : 'up',
       card: {
         title: 'Tesla Fleet API', main: `${used} / ${limit}`,
-        note: failure ? t('Token renewal failed') : expired ? t('Renewing soon') : t('Token is valid'),
+        note: failure ? t('Token renewal failed') : !renewal ? t('Token renewal is off') : expired ? t('Renewing soon') : t('Token is valid'),
         rows: [
           [expired ? t('Token expired') : t('Token expires'), expired ? since(expiresAt) : `${dayTime(expiresAt)} · ${t('in {time}', { time: uptime((expiresAt - now) / 1000) })}`],
           [t('Token renewed'), since(refreshedAt)],

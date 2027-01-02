@@ -8,6 +8,7 @@
   type View = { icon: 'ring' | 'check' | 'pause' | 'stop'; tone: 'good' | 'busy' | 'warn' | 'off'; text: string; hint: string };
   const auto = $derived(status.auto);
   const view = $derived.by((): View => {
+    if (!status.commandsEnabled) return { icon: 'pause', tone: 'off', text: t('Commands off'), hint: t('Charging commands are off on this machine (TESLA_COMMANDS)') };
     if (status.settings.chargeMode === 'bypass') return { icon: 'pause', tone: 'off', text: 'Bypass', hint: t('No automatic adjustment') };
     if (!auto || now - auto.at >= STALE_MS) return { icon: 'stop', tone: 'warn', text: t('Auto paused'), hint: t('No recent inverter or Tesla data, or the car is charging away from home') };
     const minutes = Math.max(1, Math.ceil((auto.raisePausedUntil - now) / 60000));

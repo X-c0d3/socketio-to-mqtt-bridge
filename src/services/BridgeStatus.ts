@@ -152,6 +152,7 @@ export const getBridgeStatus = () => {
       at: fetchedAt,
     },
     auto: getAutoState(),
+    commandsEnabled: AppConfig.TESLA_COMMANDS,
     commands: { used: getFleetApiCounter(), limit: settings.maxDailyCommands, reserved: reservedForLowering(settings.maxDailyCommands) },
     fleetToken: getFleetTokenInfo(),
     settings,

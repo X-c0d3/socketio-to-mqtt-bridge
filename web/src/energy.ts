@@ -27,6 +27,7 @@ export const readEnergy = (status: Status, now: number) => {
     importKw: gridKw === null ? null : Math.max(0, -gridKw),
     exportKw: gridKw === null ? null : Math.max(0, gridKw),
     totalKw: inverter ? totalKw(inverter.pvKw, inverter.gridKw) : null,
+    gridVolts: daily('gridVolt'),
     batterySoc: battery?.soc ?? null,
     batteryKw,
     discharging: !!battery?.isDischarging,

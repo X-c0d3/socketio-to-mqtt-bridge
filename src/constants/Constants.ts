@@ -1,6 +1,7 @@
 import path from 'path';
 import dotenv from 'dotenv';
 import fs from 'fs';
+import { readFlag } from '../util/EnvFlag';
 
 const rootPath = process.cwd();
 const envLocalPath = path.resolve(rootPath, '.env.local');
@@ -15,6 +16,9 @@ if (fs.existsSync(envLocalPath)) {
 } else {
   console.warn('⚠️ No .env or .env.local found');
 }
+
+// Set by `npm start`. The server works with the same car, so a development copy sends it no commands unless told otherwise.
+const isDevelopment = readFlag(process.env.SOLARFLOW_DEV, false);
 
 const AppConfig = {
   OSRM_URL: process.env.OSRM_URL || 'http://localhost:3002',
@@ -39,6 +43,8 @@ const AppConfig = {
   TESLA_API_BASE: process.env.TESLA_API_BASE,
   TESLA_PROXY_BASE: process.env.TESLA_PROXY_BASE,
   TESLA_VIN: process.env.TESLA_VIN,
+  TESLA_TOKEN_REFRESH: readFlag(process.env.TESLA_TOKEN_REFRESH, true), // false on a second copy: a refresh token works once
+  TESLA_COMMANDS: readFlag(process.env.TESLA_COMMANDS, !isDevelopment), // charging commands, in Auto and Bypass
 
   LINE_TOKEN: process.env.LINE_TOKEN,
   LINE_SENDER_ID: process.env.LINE_SENDER_ID,

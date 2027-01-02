@@ -42,7 +42,8 @@
   });
 
   const autoState = $derived(
-    !status.car ? t('Paused: no data from TeslaMate')
+    !status.commandsEnabled ? t('Charging commands are off on this machine (TESLA_COMMANDS)')
+      : !status.car ? t('Paused: no data from TeslaMate')
       : !charger ? t('Paused: no data from Wall Connector')
         : !inWindow ? `${t('Outside adjustment hours')} (${settings.chargeHourStart}:00–${settings.chargeHourEnd}:00)`
           : !charger.charging ? t('Waiting for the car to charge')
@@ -99,9 +100,10 @@
   };
 
   const reached = $derived(Math.abs(amps - target) <= 1);
-  const missed = $derived(settings.bypassAmps !== null && !!charger?.charging && !reached && !resting && !busy && now - sentAt >= FOLLOW_MS);
+  const missed = $derived(settings.bypassAmps !== null && status.commandsEnabled && !!charger?.charging && !reached && !resting && !busy && now - sentAt >= FOLLOW_MS);
   const bypassState = $derived(
-    settings.bypassAmps === null && !resting && !busy ? t('Move the slider to set the current')
+    !status.commandsEnabled ? t('Charging commands are off on this machine (TESLA_COMMANDS)')
+      : settings.bypassAmps === null && !resting && !busy ? t('Move the slider to set the current')
       : !charger ? t('Paused: no data from Wall Connector')
         : !charger.charging ? t('Sends {amps}A when the car is charging', { amps: target })
           : reached ? t('Charging at {amps}A, no automatic adjustment', { amps: target })
