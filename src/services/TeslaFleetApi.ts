@@ -10,6 +10,7 @@ import path from 'path';
 import https from 'https';
 import { AppConfig } from '../constants/Constants';
 import { createTokenKeeper } from './TokenKeeper';
+import { CarCommand } from '../types/CarCommand';
 import { TokenFleetTokenResponse } from '../types/TokenFleetTokenResponse';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { dateToLocalDateTimeTH, getAuthorHeader } from '../util/Helper';
@@ -205,16 +206,6 @@ export const getVehicleData = async (): Promise<any> => {
   }
 };
 
-export const wakeUp = async (): Promise<any> => {
-  try {
-    const response = await axios.post(teslaProxyDomain('wake_up'), {}, getAuthorHeader(currentAccessToken));
-    return response.data;
-  } catch (error: any) {
-    console.error('Error flashing lights:', describeError(error));
-    throw error;
-  }
-};
-
 //https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands
 export const setChargeCurrent = async (amps: number): Promise<boolean> => {
   try {
@@ -226,24 +217,13 @@ export const setChargeCurrent = async (amps: number): Promise<boolean> => {
   }
 };
 
-export const startCharged = async (): Promise<boolean> => {
-  try {
-    const response = await axios.post(teslaProxyDomain('command/charge_start'), {}, getAuthorHeader(currentAccessToken));
-    return response.data.response.result;
-  } catch (error: any) {
-    console.error('Error setting amps:', describeError(error));
-    throw error;
-  }
-};
-
-export const stopCharged = async (): Promise<boolean> => {
-  try {
-    const response = await axios.post(teslaProxyDomain('command/charge_stop'), {}, getAuthorHeader(currentAccessToken));
-    return response.data.response.result;
-  } catch (error: any) {
-    console.error('Error setting amps:', describeError(error));
-    throw error;
-  }
+// Returns why the car refused, or null when it accepted. A sleeping car accepts only wake_up.
+export const sendCarCommand = async (command: CarCommand): Promise<string | null> => {
+  const endpoint = command === 'wake_up' ? command : `command/${command}`;
+  const { data } = await axios.post(teslaProxyDomain(endpoint), {}, { ...getAuthorHeader(currentAccessToken), timeout: FLEET_TIMEOUT_MS });
+  // wake_up answers with the state of the car instead of a result.
+  if (command === 'wake_up' || data?.response?.result) return null;
+  return data?.response?.reason || 'refused by the car';
 };
 
 export const actuateTrunk = async (trunk: 'front' | 'rear'): Promise<boolean> => {

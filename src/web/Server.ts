@@ -5,6 +5,7 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { SettingsStore } from '../services/SettingsStore';
+import { CAR_COMMANDS, CarCommand } from '../types/CarCommand';
 import { Settings } from '../types/Settings';
 import { LogBuffer, LogEntry } from '../util/LogBuffer';
 import { Auth } from './Auth';
@@ -24,6 +25,7 @@ export interface WebServerOptions {
   getHistory: () => object[];
   getEnergy: () => object;
   onChargeRequest: () => void;
+  onCarCommand: (command: CarCommand) => Promise<string | null>; // an error, or null
 }
 
 const isSameOrigin = (request: FastifyRequest): boolean => {
@@ -123,6 +125,17 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
     } catch (error: unknown) {
       return reply.code(400).send({ error: (error as Error).message });
     }
+  });
+
+  app.post<{ Body: { command: CarCommand } }>('/api/car-command', {
+    preHandler: requireLogin,
+    schema: { body: { type: 'object', required: ['command'], properties: { command: { type: 'string', enum: [...CAR_COMMANDS] } } } },
+  }, async (request, reply) => {
+    const { command } = request.body;
+    console.log(`Car command from the web: ${command}`);
+    const error = await options.onCarCommand(command);
+    statusEvents.emit('change');
+    return error ? reply.code(409).send({ error }) : { ok: true };
   });
 
   app.get('/api/events', { preHandler: requireLogin }, async (request, reply) => {

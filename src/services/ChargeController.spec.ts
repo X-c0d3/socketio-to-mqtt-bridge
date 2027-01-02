@@ -15,13 +15,14 @@ const setup = (overrides: Partial<Settings> = {}, dailyCounter = 0) => {
     ...overrides,
   };
   const start = new Date(2026, 0, 5, 12).getTime();
-  const state = { now: start, sent: [] as number[], messages: [] as string[], commandOk: true, inWindow: true, weekend: false, tokenChecks: 0, tokenOk: true };
+  const state = { now: start, sent: [] as number[], messages: [] as string[], commandOk: true, inWindow: true, weekend: false, tokenChecks: 0, tokenOk: true, commands: [] as string[], refusal: null as string | null, saved: [] as number[] };
   const controller = createChargeController({
     getSettings: () => ({ ...settings }),
     loadFleetConfig: async () => ({ dailyCounter, lastUpdate: new Date(start).toISOString() }),
     ensureToken: async () => { state.tokenChecks++; if (!state.tokenOk) throw new Error('no token'); },
     setChargeCurrent: async (amps) => { state.sent.push(amps); return state.commandOk; },
-    saveCounter: async () => undefined,
+    sendCarCommand: async (command) => { state.commands.push(command); return state.refusal; },
+    saveCounter: async (counter) => { state.saved.push(counter); },
     notify: async (message) => { state.messages.push(message); },
     isInTimeWindow: () => state.inWindow,
     isWeekend: () => state.weekend,
@@ -509,4 +510,29 @@ test('a failed lowering without inverter data is tried 3 times', async () => {
     await controller.lowerWithoutTelemetry({ wallCharge: { vehicle_current_a: 14, contactor_closed: true, grid_v: 230 }, teslaMate: { soc: 50, charge_limit: 80 } }, false, 1);
   }
   assert.deepEqual(state.sent, [5, 5, 5]);
+});
+
+test('a command from the web counts toward the quota, also before any telemetry', async () => {
+  const { state, controller } = setup({}, 7);
+  assert.equal(await controller.sendCommand('wake_up'), null);
+  assert.deepEqual(state.commands, ['wake_up']);
+  assert.deepEqual(state.saved, [8]);
+  assert.equal(controller.getCounter(), 8);
+  state.refusal = 'complete';
+  assert.equal(await controller.sendCommand('charge_start'), 'The car refused: complete');
+  assert.equal(controller.getCounter(), 9);
+});
+
+test('a command from the web is not sent without quota or a token, or beside another one', async () => {
+  const full = setup({ maxDailyCommands: 5 }, 5);
+  assert.match(await full.controller.sendCommand('charge_stop') ?? '', /limit/);
+  const expired = setup();
+  expired.state.tokenOk = false;
+  assert.match(await expired.controller.sendCommand('charge_stop') ?? '', /failed/);
+  assert.equal(expired.controller.getCounter(), 0);
+  const busy = setup();
+  const [first, second] = await Promise.all([busy.controller.sendCommand('charge_stop'), busy.controller.sendCommand('charge_stop')]);
+  assert.equal(first, null);
+  assert.match(second ?? '', /Another command/);
+  assert.deepEqual([full.state.commands, expired.state.commands, busy.state.commands], [[], [], ['charge_stop']]);
 });

@@ -24,13 +24,14 @@ const setup = async (password: string | undefined = PASSWORD) => {
     tariffMode: 'tou' as const, tierLimit1: 200, tierLimit2: 400, tierRate1: 3, tierRate2: 4.1584, tierRate3: 4.3583, touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01',
   });
   const logs = new LogBuffer();
-  const state = { chargeRequests: 0 };
+  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null };
   const app = await createWebServer({
     password: password || undefined, staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
     getStatus: () => ({ settings: settings.get() }),
     getHistory: () => [],
     getEnergy: () => ({ since: null, days: [] }),
     onChargeRequest: () => { state.chargeRequests++; },
+    onCarCommand: async (command) => { state.commands.push(command); return state.commandError; },
   });
   const login = async () => {
     const response = await app.inject({ method: 'POST', url: '/api/login', payload: { password: PASSWORD } });
@@ -62,6 +63,24 @@ test('without a password the UI is open, but only through local addresses', asyn
   }
   assert.equal((await patch('192.168.1.5:3080', 'http://192.168.1.5:3080')).statusCode, 200);
   assert.equal(settings.get().chargeMode, 'bypass');
+  await app.close();
+});
+
+test('car commands need a login, the same origin, and a known name', async () => {
+  const { app, state, login } = await setup();
+  const send = (payload: any, headers = {}) => app.inject({ method: 'POST', url: '/api/car-command', payload, headers });
+  assert.equal((await send({ command: 'wake_up' })).statusCode, 401);
+  const cookie = await login();
+  assert.equal((await send({ command: 'wake_up' }, { cookie, origin: 'http://evil.example' })).statusCode, 403);
+  assert.equal((await send({ command: 'actuate_trunk' }, { cookie })).statusCode, 400);
+  assert.equal((await send({}, { cookie })).statusCode, 400);
+  assert.deepEqual(state.commands, []);
+  assert.equal((await send({ command: 'wake_up' }, { cookie })).statusCode, 200);
+  state.commandError = 'The car refused: complete';
+  const refused = await send({ command: 'charge_start' }, { cookie });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.json().error, 'The car refused: complete');
+  assert.deepEqual(state.commands, ['wake_up', 'charge_start']);
   await app.close();
 });
 

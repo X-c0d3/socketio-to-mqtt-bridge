@@ -1,4 +1,5 @@
 import { AutoPhase, AutoState } from '../types/AutoState';
+import { CarCommand } from '../types/CarCommand';
 import { Settings, ChargeMode } from '../types/Settings';
 import { describeError } from '../util/SafeError';
 
@@ -31,6 +32,7 @@ export interface ChargeControllerDeps {
   loadFleetConfig: () => Promise<{ dailyCounter: number; lastUpdate: string }>;
   ensureToken: () => Promise<unknown>;
   setChargeCurrent: (amps: number) => Promise<boolean>;
+  sendCarCommand: (command: CarCommand) => Promise<string | null>;
   saveCounter: (counter: number) => Promise<void>;
   notify: (message: string) => Promise<unknown>;
   isInTimeWindow: (startHour: number, endHour: number) => boolean;
@@ -488,10 +490,38 @@ export const createChargeController = (deps: ChargeControllerDeps) => {
     }
   };
 
+  // A button in the web UI. Shares the counter and the lock with automatic control. Returns an error, or null.
+  const sendCommand = async (command: CarCommand): Promise<string | null> => {
+    if (running) return 'Another command is being sent. Try again in a moment.';
+    running = true;
+    try {
+      // Without telemetry, no control pass has loaded the counter yet.
+      if (lastResetDate === '') {
+        const config = await deps.loadFleetConfig();
+        counter = config.dailyCounter;
+        lastResetDate = new Date(config.lastUpdate).toDateString();
+      }
+      await resetDailyCounter();
+      if (counter >= maxCommands()) return `Daily command limit reached (${counter} / ${maxCommands()})`;
+      await deps.ensureToken();
+      counter++;
+      await deps.saveCounter(counter);
+      const refused = await deps.sendCarCommand(command);
+      await deps.notify(`${refused ? '⚠️' : '✅'} Web: ${command}${refused ? ` refused (${refused})` : ''}\nDaily Counter: ${counter} / ${maxCommands()} per days`);
+      return refused && `The car refused: ${refused}`;
+    } catch (error: unknown) {
+      const reason = describeError(error);
+      console.error(`Car command ${command} failed:`, reason);
+      return `Command failed: ${reason}`;
+    } finally {
+      running = false;
+    }
+  };
+
   // Lets the user repeat a one-shot command whose value has not changed.
   const rearm = (): void => {
     oneShotKey = '';
   };
 
-  return { process, lowerWithoutTelemetry, getCounter: () => counter, getAutoState, rearm };
+  return { process, lowerWithoutTelemetry, getCounter: () => counter, getAutoState, rearm, sendCommand };
 };

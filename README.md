@@ -25,6 +25,12 @@ They are never written to disk or browser storage. Compose also turns off Docker
 log files, so `docker logs` is unavailable; if the UI does not start, run
 `docker compose up` without `-d` to see the output.
 
+The car card switches between a road map, a satellite map, and the car itself (lock, doors, windows, Sentry,
+temperatures, charge); the browser remembers the choice. The car view has a button to wake the car, or to start or
+stop charging. Each press asks first, sends one Fleet API command to the real car, and counts toward
+`maxDailyCommands`. Without a login, anyone on your network can use these buttons. TeslaMate reports only
+whether any door is open, so the page cannot tell which one.
+
 The MaxSky card reads `<MQTT_TOPIC_BASE>/SOLAR_OF_THINGS/state` from the MQTT broker and is
 hidden when nothing is published there. With it, "Solar" is the panels' own power; without
 it, "Solar" is the inverter's PV input.

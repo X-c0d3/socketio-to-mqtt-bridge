@@ -19,6 +19,10 @@ export interface TeslaMateResponse {
   estimated_range_100: string;
   isLocked: boolean;
   isPluggedIn: boolean;
+  doorsOpen: boolean | null; // any door; null when TeslaMate does not know
+  windowsOpen: boolean | null;
+  sentryMode: boolean | null;
+  climateOn: boolean | null;
   isOnline: boolean;
   isCharging: boolean;
   lat?: number;
@@ -51,6 +55,10 @@ export const createEmptyTeslaMate = (): TeslaMateResponse => ({
   lastUpdate: '',
   isLocked: false,
   isPluggedIn: false,
+  doorsOpen: null,
+  windowsOpen: null,
+  sentryMode: null,
+  climateOn: null,
   isOnline: false,
   isCharging: false,
   distanceFromHomeKm: null,

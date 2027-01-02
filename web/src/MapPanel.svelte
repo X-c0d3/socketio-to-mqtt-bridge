@@ -6,10 +6,11 @@
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import { t } from './i18n.svelte';
   import type { Status } from './bridge.svelte';
+  import CarView from './CarView.svelte';
   import { fixed, STALE_MS } from './format';
   import Icon from './Icon.svelte';
 
-  let { car, now }: { car: Status['car']; now: number } = $props();
+  let { car, charger, now }: { car: Status['car']; charger: Status['charger']; now: number } = $props();
 
   const PIN = '<svg viewBox="0 0 34 44" aria-hidden="true"><path d="M17 43C17 43 32 27 32 16A15 15 0 0 0 2 16C2 27 17 43 17 43Z"/><circle cx="17" cy="16" r="5.500"/></svg>';
   type Place = { lat: number; lng: number };
@@ -19,8 +20,26 @@
   const referrerPolicy = 'strict-origin-when-cross-origin';
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
-  // Kept until the page is reloaded.
-  let view = $state<'satellite' | 'road'>('road');
+  const VIEWS = { road: 'Road map', satellite: 'Satellite', car: 'Car' } as const;
+  type View = keyof typeof VIEWS;
+  const VIEW_KEY = 'car-card-view';
+  const readView = (): View => {
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      return saved && Object.hasOwn(VIEWS, saved) ? (saved as View) : 'road';
+    } catch {
+      return 'road'; // storage is blocked
+    }
+  };
+  let view = $state(readView());
+  const show = (next: View) => {
+    view = next;
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // The choice then lasts until the page closes.
+    }
+  };
   let following = $state(true);
   let container = $state<HTMLElement>();
   let map = $state.raw<L.Map>();
@@ -87,7 +106,7 @@
     };
   });
   $effect(() => {
-    if (!map) return;
+    if (!map || view === 'car') return;
     const layers = view === 'road'
       ? [L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>' })]
       : [
@@ -127,22 +146,23 @@
 
 <section class="panel" aria-label={t('Car location')}>
   <div class="top">
-    <h2>{t('Car location')}</h2>
+    <h2>{t(view === 'car' ? 'Car status' : 'Car location')}</h2>
     {#if place}<p class="muted num">{label}</p>{/if}
     {#if distance}<strong class="num"><span class="muted">{t('From home')}</span> {distance}</strong>{/if}
-    {#if link}<a href={link} target="_blank" rel="noreferrer">{t('Open map')}</a>{/if}
+    {#if link && view !== 'car'}<a href={link} target="_blank" rel="noreferrer">{t('Open map')}</a>{/if}
   </div>
-  <div class="map">
-    {#if place}
+  <div class={['map', { car: view === 'car' }]}>
+    {#if view === 'car'}
+      <CarView {car} {charger} {stale} {distance} />
+    {:else if place}
       <div class="canvas" role="group" aria-label={t('Map of the car')} bind:this={container}></div>
-      <div class="views" role="group" aria-label={t('Map view')}>
-        <button aria-pressed={view === 'road'} onclick={() => (view = 'road')}>{t('Road map')}</button>
-        <button aria-pressed={view === 'satellite'} onclick={() => (view = 'satellite')}>{t('Satellite')}</button>
-      </div>
       {#if !following}<button class="follow" onclick={() => (following = true)}>{t('Follow the car')}</button>{/if}
     {:else}
       <p class="muted">{t('No position from TeslaMate yet')}</p>
     {/if}
+    <div class="views" role="group" aria-label={t('Map view')}>
+      {#each Object.entries(VIEWS) as [id, label] (id)}<button aria-pressed={view === id} onclick={() => show(id as View)}>{t(label)}</button>{/each}
+    </div>
   </div>
   {#if car?.atHome || road || near || area}
     <div class={['where', car?.atHome ? 't-good' : 't-power']}>
@@ -176,7 +196,7 @@
   .where p { font-size: .88rem; }
   .where small { font-size: .68rem; }
   .where .mark { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: var(--ink); background: color-mix(in srgb, var(--ink) 18%, transparent); }
-  .map p { place-self: center; font-size: .9rem; }
+  .map > p { place-self: center; font-size: .9rem; }
   /* Keeps Leaflet's high layers below the header's cards. */
   .map { isolation: isolate; }
   .canvas { position: absolute; inset: 0; background: var(--raised); font: inherit; }
@@ -190,5 +210,9 @@
   .views { position: absolute; top: .6rem; right: .6rem; z-index: 1000; display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
   .views button { border: 0; border-radius: 999px; padding: .2rem .7rem; background: none; color: var(--muted); font-size: .84rem; }
   .views button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
-  @container (min-width: 1020px) { .map { min-height: 9rem; } }
+  /* In the card's header, because the car view uses the whole area. */
+  .map.car .views { top: -2.35rem; background: none; }
+  /* Room for the longest list, while charging. */
+  .map.car { min-height: 23rem; }
+  @container (min-width: 1020px) { .map, .map.car { min-height: 9rem; } }
 </style>

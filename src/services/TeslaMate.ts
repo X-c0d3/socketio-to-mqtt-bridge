@@ -6,6 +6,7 @@
 
 import axios from 'axios';
 import { AppConfig } from '../constants/Constants';
+import { readCarIcons } from '../util/CarIcons';
 import { describeError } from '../util/SafeError';
 import { JSDOM } from 'jsdom';
 import { createEmptyTeslaMate, TeslaMateResponse } from '../types/TeslaMateResponse';
@@ -249,11 +250,7 @@ const parseTeslaMateHtml = (dom: any): TeslaMateResponse => {
     tesla.version = versionLink.textContent?.trim() ?? '';
   }
 
-  const indicatorIcons = extractTooltipsFromIcons(document);
-  if (indicatorIcons.includes('Locked')) tesla.isLocked = true;
-  else if (indicatorIcons.includes('Unlocked')) tesla.isLocked = false;
-
-  tesla.isPluggedIn = indicatorIcons.includes('Plugged In');
+  Object.assign(tesla, readCarIcons(extractTooltipsFromIcons(document)));
 
   const loc = parseLocation(document);
   tesla.lat = loc.lat;

@@ -9,7 +9,7 @@ import { isInTimeWindow, toLocalDateTimeTH } from '../util/Helper';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { createChargeController } from './ChargeController';
 import { settingsStore } from './Settings';
-import { getValidToken, initialFleetAPIConfig, setChargeCurrent, updateCommandCounter } from './TeslaFleetApi';
+import { getValidToken, initialFleetAPIConfig, sendCarCommand, setChargeCurrent, updateCommandCounter } from './TeslaFleetApi';
 
 const isWeekend = (): boolean => {
   const day = new Date().toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', weekday: 'short' });
@@ -21,6 +21,7 @@ const controller = createChargeController({
   loadFleetConfig: initialFleetAPIConfig,
   ensureToken: getValidToken,
   setChargeCurrent,
+  sendCarCommand,
   saveCounter: updateCommandCounter,
   notify: sendTelegramNotify,
   isInTimeWindow,
@@ -37,6 +38,8 @@ export const solarChargingControl: typeof controller.process = async (...args) =
 export const lowerWithoutTelemetry: typeof controller.lowerWithoutTelemetry = async (...args) => {
   if (AppConfig.TESLA_COMMANDS) await controller.lowerWithoutTelemetry(...args);
 };
+export const sendWebCommand: typeof controller.sendCommand = async (command) =>
+  AppConfig.TESLA_COMMANDS ? controller.sendCommand(command) : 'Commands are off on this machine (TESLA_COMMANDS)';
 export const getFleetApiCounter = controller.getCounter;
 export const getAutoState = controller.getAutoState;
 export const rearmChargeCommand = controller.rearm;
