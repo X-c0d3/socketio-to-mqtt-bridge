@@ -3,6 +3,7 @@
   import type { ConnectionEditor, ConnectionSection } from './connections.svelte';
   import { t } from './i18n.svelte';
   import Icon from './Icon.svelte';
+  import SecretInput from './SecretInput.svelte';
 
   let { editor, section }: { editor: ConnectionEditor; section: ConnectionSection } = $props();
   let testing = $state(false);
@@ -22,16 +23,25 @@
 
 <fieldset>
   <legend><span class="badge"><Icon name={section.icon} size={18} /></span><span>{t(section.title)}<small>{t(section.hint)}</small></span></legend>
-  {#each section.fields as { key, label, help, example, required, secret } (key)}
-    <div class={['item', { changed: key in changes }]}>
-      <label for="c-{key}">{t(label)}{#if required}<b title={t('Required')}>*</b>{/if}</label>
-      <div class="entry">
-        <input id="c-{key}" type={secret ? 'password' : 'text'} {required} aria-describedby="h-{key}" autocomplete={secret ? 'new-password' : 'off'} autocapitalize="off" spellcheck="false"
-          placeholder={secret && editor.isSet(key) ? t('Saved; type to replace it') : example} bind:value={editor.form[key]} />
-        {#if secret && editor.isSet(key)}<button type="button" onclick={() => { editor.form[key] = ''; editor.removed.push(key); }}>{t('Remove')}</button>{/if}
+  {#each section.fields as { key, label, help, example, required, secret, toggle } (key)}
+    {#if toggle}
+      <button type="button" class={['switch', { changed: key in changes }]} role="switch" aria-checked={editor.form[key] === 'on'} onclick={() => (editor.form[key] = editor.form[key] === 'on' ? 'off' : 'on')}>
+        <span><strong>{t(label)}</strong><small>{t(help)}</small></span><i aria-hidden="true"></i>
+      </button>
+    {:else}
+      <div class={['item', { changed: key in changes }]}>
+        <label for="c-{key}">{t(label)}{#if required}<b title={t('Required')}>*</b>{/if}</label>
+        <div class="entry">
+          {#if secret}
+            <SecretInput id="c-{key}" {required} aria-describedby="h-{key}" autocomplete="new-password" placeholder={editor.isSet(key) ? t('Saved; type to replace it') : example} bind:value={editor.form[key]} />
+          {:else}
+            <input id="c-{key}" type="text" {required} aria-describedby="h-{key}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={example} bind:value={editor.form[key]} />
+          {/if}
+          {#if secret && editor.isSet(key) && !editor.form[key]}<button type="button" onclick={() => { editor.form[key] = ''; editor.removed.push(key); }}>{t('Remove')}</button>{/if}
+        </div>
+        <p id="h-{key}">{t(help)}</p>
       </div>
-      <p id="h-{key}">{t(help)}</p>
-    </div>
+    {/if}
   {/each}
   {#if section.id === 'fleet'}
     <p class={['token', { ok: bridge.status?.setup.tokenFile }]}>{bridge.status?.setup.tokenFile ? t('data/token.json with the Tesla tokens is there.') : t('Also needed: the Tesla tokens in the file data/token.json on the server. Without it no charging command can be sent.')}</p>
@@ -57,6 +67,8 @@
   .entry:hover { border-color: #5c5c5c; }
   .entry:focus-within { border-color: var(--grid); }
   .changed .entry { border-color: var(--g-orange); }
+  .switch.changed { border-color: var(--g-orange); }
+  .switch small { display: block; line-height: 1.4; }
   input { flex: 1; min-width: 0; padding: .5rem 0; background: none; border: 0; outline: 0; }
   input::placeholder { color: #777; }
   .entry button { padding: 0 0 0 .6rem; border: 0; background: none; color: var(--muted); font-size: .82rem; }

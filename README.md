@@ -29,7 +29,7 @@ Wall Connector, the Tesla Fleet API, your home, and Telegram, which you can skip
 
 Change them later under **Settings > Connections** (Telegram: **General**); they apply at once, without a restart. They are kept in
 `data/settings.json`, **including the passwords and keys**, so never commit or share that file. The page shows only whether a secret is set.
-Charging control also needs `data/token.json` with your Tesla Fleet API tokens. The device names
+Charging control also needs `data/token.json` with your Tesla Fleet API tokens, and **Renew the Tesla token** turned on; otherwise it stops when the token expires. The device names
 (`Huawei_SUN2000_10K_LC0`, `LVTOPSUN_BATTERY`, `PowerBackup`) are fixed in `src/index.ts` and must match those sent by your
 Socket.IO server.
 
@@ -46,6 +46,8 @@ Socket.IO server.
 
 3. Start the bridge. It copies the connections from the env file into `data/settings.json` once; from then on those values are ignored.
 4. Check **Settings > Connections** and **General** (Telegram). Then delete `docker-compose.override.yml` and `.env`, and run `docker compose up -d` again. Without Docker, remove the old values from `.env.local`.
+
+`TESLA_TOKEN_REFRESH` is taken over the same way; if it was not set, renewal stays on for an upgrade from `.env`. If you enter the values by hand instead, turn on **Renew the Tesla token**.
 
 An older version refuses a `settings.json` with connections and turns charging control off. To go back, remove `connections` from the file and restore `.env`.
 
@@ -186,19 +188,15 @@ An invalid edit is ignored; an invalid file at startup means Bypass until fixed.
 
 ## Running a second copy for development
 
-A Tesla refresh token works once, so only the server may renew it. On every other machine, put this in `.env.local`
-before the first start:
-
-```env
-TESLA_TOKEN_REFRESH=false
-```
+A Tesla refresh token works once, so only the server may renew it. Turn on **Settings > Connections >
+Renew the Tesla token** there, and leave it off (the default) on every other machine. Such a copy uses the access token until it expires; to continue
+after that, copy the file from the server. Check the switch again whenever you copy `data/settings.json` from one machine to another.
 
 | Variable | When not set | |
 | --- | --- | --- |
-| `TESLA_TOKEN_REFRESH` | on, everywhere | `false`: use the access token in `data/token.json` until it expires and never renew it. To continue after that, copy the file from the server |
 | `TESLA_COMMANDS` | on; off with `npm start` / `yarn start` | Charging commands. To test them in development, set `true` and set the server to Bypass for that time, or both adjust the car |
 
-The server needs neither. `npm start` sets `SOLARFLOW_DEV=true` to turn the commands off; if you start a development copy
+The server does not need it. `npm start` sets `SOLARFLOW_DEV=true` to turn the commands off; if you start a development copy
 another way, such as with the VS Code debugger, set `TESLA_COMMANDS=false` in its `.env.local`.
 A replaced `token.json` is picked up within a minute once the old token is about to expire, otherwise at a restart.
 Every copy still publishes to MQTT and sends the other Telegram messages.

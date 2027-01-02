@@ -10,7 +10,7 @@ const setup = (expiresInMin: number, canRefresh = true) => {
     now: () => state.now,
     expiresAt: () => state.expiresAt,
     reload: async () => { if (state.stored !== null) state.expiresAt = state.stored; },
-    canRefresh,
+    canRefresh: () => canRefresh,
     refresh: async () => {
       state.tries.push((state.now - start) / MIN);
       await Promise.resolve();
@@ -98,7 +98,7 @@ test('with renewal off the token is never renewed, but a replaced one is used', 
   const { state, ensure, run } = setup(40, false);
   assert.equal(await run(39), 0);
   assert.ok(await run(10) > 0); // expired meanwhile
-  await assert.rejects(ensure(), /TESLA_TOKEN_REFRESH is off/);
+  await assert.rejects(ensure(), /token renewal is off/);
 
   state.stored = state.now + 480 * MIN;
   await run(1);

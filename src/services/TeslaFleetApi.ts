@@ -108,7 +108,7 @@ const ensureFreshToken = createTokenKeeper({
   reload: async () => {
     await initialFleetAPIConfig();
   },
-  canRefresh: AppConfig.TESLA_TOKEN_REFRESH,
+  canRefresh: () => AppConfig.TESLA_TOKEN_REFRESH,
   refresh: async () => {
     await refreshToken();
   },
@@ -133,7 +133,7 @@ export const getValidToken = async (): Promise<string> => {
 
 // Keeps the token valid without inverter data, a car at home, or an open web page.
 export const startTokenRenewal = (): (() => void) => {
-  if (!AppConfig.TESLA_TOKEN_REFRESH) console.log('ℹ️ Tesla token renewal is off (TESLA_TOKEN_REFRESH)');
+  if (!AppConfig.TESLA_TOKEN_REFRESH) console.log('ℹ️ Tesla token renewal is off (Settings > Connections)');
   const check = async (): Promise<void> => {
     try {
       if (await fs.pathExists(TOKEN_PATH)) await ensureFreshToken();

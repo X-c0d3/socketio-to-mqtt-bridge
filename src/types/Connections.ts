@@ -15,6 +15,7 @@ export interface Connections {
   teslaProxyBase: string;
   teslaApiBase: string;
   teslaOauthBase: string;
+  teslaTokenRenewal: string; // 'on' or 'off' (default); on for one machine only, because a refresh token works once
   telegramApiKey: string;
   telegramChatId: string;
   osrmUrl: string;

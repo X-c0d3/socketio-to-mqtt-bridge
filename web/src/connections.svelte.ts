@@ -10,6 +10,7 @@ export interface ConnectionField {
   example?: string;
   required?: boolean;
   secret?: boolean;
+  toggle?: boolean; // 'on' or 'off'
 }
 export type SectionId = 'socket' | 'mqtt' | 'car' | 'charger' | 'fleet' | 'telegram' | 'osrm';
 export interface ConnectionSection {
@@ -47,6 +48,7 @@ export const SECTIONS: ConnectionSection[] = [
     { key: 'teslaProxyBase', label: 'Command proxy address', help: 'Your own Tesla vehicle-command proxy, which signs the commands', example: 'https://192.168.1.14:4443' },
     { key: 'teslaApiBase', label: 'Fleet API address', help: 'Tesla server for Asia-Pacific and North America. For Europe, replace na with eu' },
     { key: 'teslaOauthBase', label: 'Login address', help: 'Tesla server that renews the token; leave it as it is' },
+    { key: 'teslaTokenRenewal', label: 'Renew the Tesla token', help: 'Turn it on for one machine only, usually the server. While it is off, charging commands stop when the token expires; on two machines, both lose access', toggle: true },
   ] },
   { id: 'telegram', title: 'Telegram', hint: 'Notifications on your phone', icon: 'bell', test: 'telegram', testLabel: 'Send a test message', fields: [
     { key: 'telegramApiKey', label: 'Bot token', help: 'Send /newbot to @BotFather in Telegram, and it gives you the token', secret: true },

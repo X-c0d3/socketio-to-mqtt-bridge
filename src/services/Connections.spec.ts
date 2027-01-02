@@ -24,7 +24,7 @@ test('values are checked and tidied; empty text removes one', () => {
   for (const wrong of [
     { socketUrl: '10.0.0.1' }, { mqttBroker: 'http://10.0.0.1' }, { mqttBroker: 'mqtt://user:pass@10.0.0.1' }, { mqttTopicBase: 'home/#' },
     { teslaOauthBase: 'https://tesla.com.example.org' }, { teslaApiBase: 'http://fleet-api.prd.na.vn.cloud.tesla.com' },
-    { osrmTimeoutMs: '1' }, { webPasswordHash: 'x' }, { unknown: 'x' }, { socketEvent: 5 }, [], null,
+    { osrmTimeoutMs: '1' }, { teslaTokenRenewal: 'maybe' }, { webPasswordHash: 'x' }, { unknown: 'x' }, { socketEvent: 5 }, [], null,
   ]) assert.throws(() => changeConnections({}, wrong), JSON.stringify(wrong));
 });
 

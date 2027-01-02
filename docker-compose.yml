@@ -8,8 +8,6 @@ services:
     #dockerfile: Dockerfile_ARM # Raspberry Pi (arm64)
     environment:
       - NODE_ENV=production
-      # Everything else is set in the web UI. On a second copy, which must not renew the Tesla token:
-      #- TESLA_TOKEN_REFRESH=false
     ports:
       - "3004:3080"
     volumes:

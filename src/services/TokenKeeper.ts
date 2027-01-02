@@ -4,7 +4,7 @@ export interface TokenKeeperDeps {
   now: () => number;
   expiresAt: () => number;
   reload: () => Promise<void>; // reads the stored token again; may update expiresAt
-  canRefresh: boolean; // false: only read the stored token again, never renew it
+  canRefresh: () => boolean; // false: only read the stored token again, never renew it
   refresh: () => Promise<void>; // must update the value of expiresAt
   notify: (message: string) => Promise<void>;
   formatTime: (time: number) => string;
@@ -45,7 +45,7 @@ export const createTokenKeeper = (deps: TokenKeeperDeps) => {
       return;
     }
 
-    if (!deps.canRefresh) {
+    if (!deps.canRefresh()) {
       retryAt = deps.now() + RELOAD_MS;
       return;
     }
@@ -80,7 +80,7 @@ export const createTokenKeeper = (deps: TokenKeeperDeps) => {
     }
     // Until it really expires, the old token still works.
     if (deps.now() >= deps.expiresAt()) {
-      if (!deps.canRefresh) throw new Error('Access token expired, and TESLA_TOKEN_REFRESH is off; copy a valid access token into data/token.json');
+      if (!deps.canRefresh()) throw new Error('Access token expired, and token renewal is off; copy a valid access token into data/token.json');
       throw new Error(`Access token expired; next refresh attempt at ${deps.formatTime(retryAt)}`);
     }
   };

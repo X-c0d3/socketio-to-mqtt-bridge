@@ -188,7 +188,7 @@
 {/snippet}
 
 {#snippet panel(id: Tab)}
-  <div class={['groups', { columns: id === 'charging' || id === 'connections' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
+  <div class={['groups', { columns: id === 'charging' || id === 'general' || id === 'connections' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
     {#if id === 'places'}
       <fieldset>
         <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
@@ -222,8 +222,10 @@
           {/if}
         </div>
       </fieldset>
+      <!-- Telegram below the notifications, which also gives two columns of about the same height. -->
+      {#if group.title === 'Notifications'}{@render connections(id)}{/if}
     {/each}
-    {#if id === 'general'}{@render connections(id)}<PasswordFields />{/if}
+    {#if id === 'general'}<PasswordFields />{/if}
   </div>
 {/snippet}
 

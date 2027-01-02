@@ -2,6 +2,7 @@
   import { bridge, savePassword } from './bridge.svelte';
   import { t } from './i18n.svelte';
   import Icon from './Icon.svelte';
+  import SecretInput from './SecretInput.svelte';
 
   let { onsaved }: { onsaved?: () => void } = $props();
   let current = $state('');
@@ -40,10 +41,10 @@
 <fieldset>
   <legend><span class="badge"><Icon name="key" size={18} /></span><span>{t('Web password')}<small>{change ? t('Everybody has to log in again after a change') : t('Optional. Without one, anybody in your network can open this page, control charging and change the settings')}</small></span></legend>
   {#if change}
-    <label>{t('Present password')}<input class="field" type="password" autocomplete="current-password" bind:value={current} {onkeydown} /></label>
+    <label>{t('Present password')}<span class="field"><SecretInput autocomplete="current-password" bind:value={current} {onkeydown} /></span></label>
   {/if}
-  <label>{t('New password, at least 8 characters')}<input class="field" type="password" autocomplete="new-password" bind:value={password} {onkeydown} /></label>
-  <label>{t('The same again')}<input class="field" type="password" autocomplete="new-password" bind:value={repeated} {onkeydown} /></label>
+  <label>{t('New password, at least 8 characters')}<span class="field"><SecretInput autocomplete="new-password" bind:value={password} {onkeydown} /></span></label>
+  <label>{t('The same again')}<span class="field"><SecretInput autocomplete="new-password" bind:value={repeated} {onkeydown} /></span></label>
   <div>
     <p class={message?.bad ? 'error' : 'muted'} role="status">{message?.text ?? ''}</p>
     {#if change}<button type="button" class="quiet" disabled={busy || !current} onclick={remove}>{t('Remove password')}</button>{/if}
@@ -57,6 +58,8 @@
   legend small { display: block; font-size: .82rem; font-weight: 400; color: var(--muted); }
   .badge { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 10px; color: var(--g-orange); background: rgb(255 159 28 / .14); }
   label { display: grid; gap: .25rem; font-size: .88rem; color: #cfcfcf; }
+  .field { display: flex; align-items: center; padding: 0 .75rem; }
+  .field:focus-within { border-color: var(--grid); }
   div { display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-size: .88rem; }
   div p { flex: 1; }
   button { flex: none; }

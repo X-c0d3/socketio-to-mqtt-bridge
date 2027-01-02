@@ -38,7 +38,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 ## KNOWN LIMITATIONS TO ACCOUNT FOR
 - Control passes are single-flight. Reads and writes of `token.json` in `TeslaFleetApi.ts` go through one queue (`withTokenFile`); keep it that way, or a counter update can restore a used refresh token.
 - Tesla services return `null` on fetch failures, which skips charging control. Missing/zero coordinates currently make `isAtHome` return true. Without a saved place it returns false, so nothing is controlled.
-- `getValidToken` renews the token 30 minutes before it expires through `TokenKeeper.ts`: concurrent callers share one renewal, failures are retried after 1, 5, and then every 15 minutes, and only the first failure and the recovery are sent to Telegram. The old token stays in use until it expires. `startTokenRenewal` checks every minute, independent of telemetry, the car, and the web UI. `token.json` is read again before each renewal attempt, so tokens from a new login are picked up without a restart (within 15 minutes). `TESLA_TOKEN_REFRESH=false` (default on, also with `npm start`) never renews, and only reads `token.json` again every minute near or after expiry. New tokens that cannot be saved stay in use in memory and are saved with the next write. File writes are not atomic.
+- `getValidToken` renews the token 30 minutes before it expires through `TokenKeeper.ts`: concurrent callers share one renewal, failures are retried after 1, 5, and then every 15 minutes, and only the first failure and the recovery are sent to Telegram. The old token stays in use until it expires. `startTokenRenewal` checks every minute, independent of telemetry, the car, and the web UI. `token.json` is read again before each renewal attempt, so tokens from a new login are picked up without a restart (within 15 minutes). The setting `teslaTokenRenewal` = `off` (the default, by user decision; an old `TESLA_TOKEN_REFRESH` is imported once, and an import of an env file without it turns renewal on) never renews, and only reads `token.json` again every minute near or after expiry. New tokens that cannot be saved stay in use in memory and are saved with the next write. File writes are not atomic.
 - Axios errors contain request secrets. Log them only through `describeError` (`src/util/SafeError.ts`), and never copy token values into documentation or diagnostics.
 - Fleet sets a global Axios HTTPS agent with `rejectUnauthorized: false`; importing it affects other Axios consumers too. Do not propagate this TLS bypass into new code.
 - The command counter is saved before each command, so failed attempts count. It is per installation. Daily reset uses host-local dates.
@@ -49,7 +49,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## BUILD / LINT / TEST COMMANDS
 - Install dependencies: `npm install`
-- Start in watch mode (ts-node + nodemon): `npm start`; by user decision it sets `SOLARFLOW_DEV=true`, which turns `TESLA_COMMANDS` off unless `.env.local` turns it on. Token renewal does not depend on it: by user decision it is off only with an explicit `TESLA_TOKEN_REFRESH=false`
+- Start in watch mode (ts-node + nodemon): `npm start`; by user decision it sets `SOLARFLOW_DEV=true`, which turns `TESLA_COMMANDS` off unless `.env.local` turns it on. Token renewal does not depend on it: it follows the setting `teslaTokenRenewal`
 - Production build: `npm run build` (`build:server` to `dist/src`, `build:web` to `dist/web`)
 - Type-check the web UI: `npm run check:web`; web dev server with API proxy: `npm run dev:web`
 - Run compiled app locally: `node dist/src/index.js`
@@ -64,7 +64,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - By user decision, connections, credentials, and the web password are not environment variables: they are in `data/settings.json` under `connections` and edited in the web UI (first-start wizard `web/src/SetupWizard.svelte`, later the Connections tab, with Telegram and the password in General by user decision; fields and help texts in `web/src/connections.svelte.ts`, where every field needs a help text). `AppConfig` (`src/constants/Constants.ts`) reads them on each use, so never copy a value at import. Device names stay hardcoded in `src/index.ts`, by user decision. Without `connections` in the file, the old environment variables are imported once; afterwards they are ignored.
 - `connections` is kept apart from `Settings`: never put it in the status, in `SettingsStore.get()`, or in a log. Secrets are never sent to the page, only whether they are set. By user decision the web password is optional here too. `connectionsChanged` in `src/index.ts` reconnects MQTT and Socket.IO. Required: Socket.IO address and event, MQTT broker and topic prefix; everything else must work when empty.
 - `data/settings.json` holds secrets and is not in git; never read its values for routine work or add it back.
-- Still in the environment, all optional, because they belong to a machine and not to the installation: `WEB_PORT`, `TESLA_TOKEN_REFRESH`, `TESLA_COMMANDS` (and `SOLARFLOW_DEV`, set by `npm start`). Loaded from `.env.local` (preferred) or `.env`; with Docker from `environment` in `docker-compose.yml`.
+- Still in the environment, all optional, because they belong to a machine and not to the installation: `WEB_PORT`, `TESLA_COMMANDS` (and `SOLARFLOW_DEV`, set by `npm start`). Loaded from `.env.local` (preferred) or `.env`; with Docker from `environment` in `docker-compose.yml`.
 - Env files and `data/token.json` resolve relative to `process.cwd()`; run from the repository root. Existing process env values take precedence over dotenv defaults.
 - `data/token.json` must exist before invoking Tesla Fleet APIs; it stores OAuth tokens plus the daily command counter.
 - Never commit `.env*`, `data/token.json`, or `data/settings.json`. Compose does not read `.env`, by user decision; a `docker-compose.override.yml` does it once for an upgrade, see README.
@@ -162,7 +162,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## TESLA FLEET API SAFETY
 - Never log raw tokens; redact to last 4 chars if debugging.
-- Preserve the shared renewal and the retry delays in `TokenKeeper.ts`. A refresh token works once, so never run two bridges that renew the same `token.json`; set `TESLA_TOKEN_REFRESH=false` on the second.
+- Preserve the shared renewal and the retry delays in `TokenKeeper.ts`. A refresh token works once, so never run two bridges that renew the same `token.json`; turn off `teslaTokenRenewal` (Settings > Connections) on the second.
 - Respect the `maxDailyCommands` setting; update its default and the README if economic limits change.
 - Persist every counter mutation through `updateCommandCounter` to keep the on-disk state canonical.
 
