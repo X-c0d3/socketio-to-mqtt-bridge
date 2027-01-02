@@ -45,7 +45,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Notifications announce a charging change before the API result.
 - Connection values are checked when saved and when read (`src/services/Connections.ts`); a wrong one in the file is left out with a warning. Add a check there for every new one.
 - Shutdown (SIGINT and Docker's SIGTERM) saves `energy.json`, then exits immediately without awaiting MQTT flushing or in-flight commands.
-- `.dockerignore` keeps `.env*` and `data` out of the image. `.gitignore` ignores every `.env*` file except `.env.example`, the sample; add new variables there, without real values.
+- `.dockerignore` keeps `.env*` and `data` out of the image. `.gitignore` ignores every `.env*` file. There is no sample env file, by user decision: a new setting belongs in the web UI.
 
 ## BUILD / LINT / TEST COMMANDS
 - Install dependencies: `npm install`

@@ -3,7 +3,6 @@ build
 dist
 .env
 .env.*
-!.env.example
 .DS_Store
 token.json
 data/settings.json
