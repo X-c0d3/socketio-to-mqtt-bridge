@@ -16,7 +16,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-On your computer, with Node.js 20 or later (`npm start` sends no charging commands by default):
+On your computer, with Node.js 26 or 22.22.2 and later 22.x (`npm start` sends no charging commands by default):
 
 ```sh
 cp .env.example .env.local

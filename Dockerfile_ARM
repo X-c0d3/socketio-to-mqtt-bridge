@@ -1,4 +1,4 @@
-FROM arm64v8/node:20-alpine AS builder
+FROM arm64v8/node:26-alpine AS builder
 
 WORKDIR /app
 COPY package*.json ./
@@ -6,7 +6,7 @@ RUN npm install
 COPY . .
 RUN npm run build
 
-FROM arm64v8/node:20-alpine
+FROM arm64v8/node:26-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production

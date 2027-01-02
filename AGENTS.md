@@ -4,7 +4,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## PROJECT ANALYSIS (2026-10-06)
 - This is a long-running TypeScript/CommonJS process, with an web UI (optional password) (Fastify API plus a Svelte page). Socket.IO telemetry drives MQTT publishing and automatic Tesla charging-current commands.
-- Dependencies include Socket.IO client 2.x, MQTT 5.x, Axios, JSDOM, dotenv, and fs-extra. Check protocol compatibility before upgrading Socket.IO.
+- Dependencies include Socket.IO client 2.x, MQTT 5.x, Axios, JSDOM, dotenv, and fs-extra. Socket.IO client stays at 2.x, because 3.x and later cannot connect to the 2.x server; its `parseuri` advisory (moderate) cannot be fixed there and only concerns the text of `SOCKET_IO_URL`. TypeScript stays at 6.x, because `ts-node` needs the compiler API that 7.x no longer has. `overrides` in `package.json` lifts `glob` for `@fastify/static`; remove it once that package asks for a fixed version.
 - TypeScript targets ES6 with `strict`, `esModuleInterop`, `resolveJsonModule`, and `skipLibCheck`; `rootDir` is the repository root, so the entrypoint compiles to `dist/src/index.js`.
 - `npm run build` and `npm test` (Node's built-in test runner with ts-node) are the available checks. No lint, formatter, or CI workflow is present. Neither check verifies network integrations or charging safety.
 - README currently contains video links and screenshots, not setup instructions or quota documentation. Use code and this guide for current behavior.
@@ -175,7 +175,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 
 ## DOCKER & DEPLOYMENT
 - OSRM Compose caps preparation memory at `1g` (`OSRM_PREPARE_MEMORY_LIMIT`) and serving at `512m` (`OSRM_MEMORY_LIMIT`), with no additional swap allowance. These caps may cause OOM on Thailand data; prepare on a larger host if needed and measure runtime needs. See README.
-- Base images: Node 20 Alpine for x86/ARM; keep dependency parity when adding OS packages.
+- Base images: Node 26 Alpine (LTS until April 2029) for x86/ARM, the same version as `.nvmrc`; keep dependency parity when adding OS packages.
 - Production containers should run `node dist/src/index.js`; never rely on `ts-node` in final images.
 - Compose binds the whole `./data` directory (`token.json`, `settings.json`, `energy.json`, `tariffs.json`); settings and energy totals are replaced by rename, which does not work on a single-file mount.
 - Both Dockerfiles are multi-stage but currently copy all builder `node_modules`, including dev dependencies; production pruning is not implemented.
