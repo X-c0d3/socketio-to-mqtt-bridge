@@ -86,7 +86,7 @@
         {#if windowOpen || someWindowOpen}<path class="window" d={window} />{/if}
         {#if doorOpen || someDoorOpen}<path class="door" d={door} />{/if}
       {/each}
-      {#if warm}<text x="248" y="590">{fixed(car?.insideC)}°C</text><text class="small" x="248" y="640">{t('cabin temp')}</text>{/if}
+      {#if warm}<text x="248" y="590">{fixed(car?.insideC)}°C</text><text class="small" x="248" y="632">{t('cabin temp')}</text>{/if}
       {#if car?.pluggedIn}<circle class={{ charging }} cx="52" cy="872" r="18" />{/if}
     </svg>
     {#if car}<TrunkButtons {car} {stale} />{/if}
@@ -97,7 +97,7 @@
     {#if anyWindowOpen}<p class={['label left orange', someDoorOpen ? 'rear' : 'between']}><b>{t('Windows open')}</b></p>{/if}
   </div>
   <div class="side right">
-    {#if commands?.used}<p class="count"><b>FleetAPI Count</b><span>{@render icon(MDI.link)}<b class="red">{commands.used}/{commands.limit}</b></span></p>{/if}
+    {#if commands}<p class="count"><b>FleetAPI Count</b><span>{@render icon(MDI.link)}<b class="red">{commands.used}/{commands.limit}</b></span></p>{/if}
     <div class="info">
       <p class="icons">
         {#if car?.climateOn}<span class="blue">{@render icon(MDI.fan, t('Climate on'))}</span>{/if}
@@ -106,7 +106,7 @@
         {#if car}{@render icon(car.pluggedIn ? MDI.plug : MDI.unplugged, t(car.pluggedIn ? 'Plugged in' : 'Unplugged'))}{/if}
         {#if car?.atHome}<span>{t('Home')}</span>{/if}
       </p>
-      {#if warm}<p class="icons">{@render icon(MDI.thermometer)}<span>{fixed(car?.outsideC)}°C<br /><small>{t('outside temp')}</small></span></p>{/if}
+      {#if warm}<p class="outside"><span>{@render icon(MDI.thermometer)}{fixed(car?.outsideC)} °C</span>{t('outside temp')}</p>{/if}
     </div>
     <div class="info">
       {#if charging && car?.chargeLimit}<p>{t('Charge limit')}: {car.chargeLimit}%</p>{/if}
@@ -146,14 +146,13 @@
   .speed { line-height: 1; }
   .speed b { font-size: 2.4em; }
   /* Between the labels of the front and the rear door. */
-  .count { position: absolute; top: 41.5%; right: .9rem; display: grid; justify-items: end; font-size: .88em; line-height: 1.15; }
-  .count span { display: flex; align-items: center; gap: .15rem; font-size: 1.15em; }
-  .count .icon { width: 1.2rem; height: 1.2rem; color: green; }
+  .outside { display: grid; justify-items: center; margin-top: .9rem; line-height: 1.3; }
+  .outside span { display: flex; align-items: center; gap: .2rem; font-size: 1.1em; }
+  .count { position: absolute; top: 41.5%; right: .9rem; display: grid; justify-items: end; font-size: .95em; line-height: 1.15; }
+  .count span { display: flex; align-items: center; gap: .3rem; font-size: 1.45em; }
+  .count .icon { width: 1.05em; height: 1.05em; color: green; }
   .icons { display: flex; align-items: center; gap: .4rem; line-height: 1.15; }
   .icons span { display: flex; align-items: center; }
-  .icons + .icons { gap: .1rem; margin-top: .3rem; }
-  .icons + .icons span { display: block; }
-  small { font-size: .8em; }
   .soc { font-size: 3rem; font-weight: 700; line-height: 1; }
   .middle { position: relative; height: 100%; min-height: 0; }
   .car { display: block; height: 100%; }
@@ -174,11 +173,11 @@
   .charge span { position: absolute; inset: 0 .5rem 0 auto; display: grid; align-items: center; color: #fff; mix-blend-mode: normal; text-shadow: 0 0 3px rgb(0 0 0 / .8); }
   .window { fill: #ffb74d; opacity: .85; }
   .door { fill: none; stroke: #ff9f1c; stroke-width: 10; stroke-linejoin: round; }
-  text { fill: #fff; font-size: 54px; text-anchor: middle; paint-order: stroke; stroke: rgb(0 0 0 / .5); stroke-width: 6px; }
-  text.small { font-size: 42px; }
+  text { fill: #fff; font-size: 44px; text-anchor: middle; paint-order: stroke; stroke: rgb(0 0 0 / .5); stroke-width: 6px; }
+  text.small { font-size: 35px; }
   circle { fill: #7fd8ff; stroke: #10202a; stroke-width: 5; }
   circle.charging { fill: #43c47a; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
-  @media (max-width: 640px) { .view { padding: .6rem .6rem .5rem; font-size: .76rem; } .middle { height: 93%; } .soc { font-size: 2.3rem; } }
+  @media (max-width: 640px) { .view { padding: .6rem .6rem .5rem; font-size: .76rem; } .middle { height: 93%; } .soc { font-size: 2.3rem; } .count { font-size: .82em; } .count span { gap: .15rem; font-size: 1.2em; } }
   @media (prefers-reduced-motion: reduce) { circle.charging { animation: none; } }
 </style>
