@@ -117,7 +117,7 @@
   <div class="top">
     <h2 id="charge-title">{t('Charging current')}</h2>
     <div class="quota num">
-      <p><span class="muted">{t('Fleet API today')}</span> <strong>{commands.used}</strong><small> / {commands.limit}</small></p>
+      <p><span class="muted">{t('Fleet API today')}</span> <strong>{commands.used} / {commands.limit}</strong></p>
       <div class="track" aria-hidden="true"><i class={commandLevel} style:width={`${Math.min(100, (commands.used / commands.limit) * 100)}%`}></i></div>
       {#if commandLevel}<p class="muted">{commandsLeft === 0 ? t('Daily quota used up') : t('{count} commands left', { count: commandsLeft })}</p>{/if}
     </div>
@@ -176,7 +176,6 @@
   .quota { display: grid; gap: .3rem; font-size: .88rem; text-align: right; }
   .quota p { margin: 0; }
   .quota strong { font-size: 1.1rem; line-height: 1.1; }
-  .quota small { color: var(--muted); }
   .track { height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; }
   .track i { display: block; height: 100%; background: var(--g-green); }
   .track i.near { background: var(--g-orange); }
