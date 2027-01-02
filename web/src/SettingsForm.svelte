@@ -189,7 +189,7 @@
 {/snippet}
 
 {#snippet panel(id: Tab)}
-  <div class={['groups', { columns: id === 'charging' || id === 'general' || id === 'connections' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
+  <div class={['groups', { columns: id !== 'bill' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
     {#if id === 'places'}
       <fieldset>
         <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
