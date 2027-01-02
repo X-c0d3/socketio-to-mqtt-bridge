@@ -72,8 +72,8 @@ The battery's charge and discharge of the day are added up from its power, so wh
 "This bill" estimates the grid cost of the whole running period: days without complete data get the average use of the
 last 14 complete days, so it appears after the first full day.
 
-The car location card needs no API key: Leaflet with a satellite view (Esri) and a road
-map (OpenStreetMap). The browser needs internet access, and those map servers can tell
+The car location card needs no API key: Leaflet with a satellite view and a road
+map, both from Esri. The browser needs internet access, and those map servers can tell
 from the requested images which area is shown.
 
 Below the map, the card names the road, a nearby place and the area. For this the bridge sends

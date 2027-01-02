@@ -9,6 +9,7 @@
   import CarView from './CarView.svelte';
   import { fixed, STALE_MS } from './format';
   import Icon from './Icon.svelte';
+  import { satelliteLayer } from './satellite';
 
   let { car, charger, now }: { car: Status['car']; charger: Status['charger']; now: number } = $props();
 
@@ -108,11 +109,12 @@
   $effect(() => {
     if (!map || view === 'car') return;
     const layers = view === 'road'
-      ? [L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>' })]
+      ? [L.tileLayer(`${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, referrerPolicy, attribution: 'Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>' })]
       : [
-          L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, referrerPolicy, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
-          // There are no road names beyond level 17, and enlarged ones are blurred.
-          L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 17, referrerPolicy }),
+          satelliteLayer(),
+          // Names of roads and of places. Close in, the country has hardly any; those tiles are transparent.
+          ...['World_Transportation', 'World_Boundaries_and_Places'].map((names) =>
+            L.tileLayer(`${ESRI}/Reference/${names}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, referrerPolicy })),
         ];
     for (const layer of layers) layer.addTo(map);
     return () => layers.forEach((layer) => layer.remove());
