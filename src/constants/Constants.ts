@@ -47,9 +47,6 @@ const AppConfig = {
   TESLA_TOKEN_REFRESH: readFlag(process.env.TESLA_TOKEN_REFRESH, true), // false on a second copy: a refresh token works once
   TESLA_COMMANDS: readFlag(process.env.TESLA_COMMANDS, !isDevelopment), // charging commands, in Auto and Bypass
 
-  LINE_TOKEN: process.env.LINE_TOKEN,
-  LINE_SENDER_ID: process.env.LINE_SENDER_ID,
-
   TELEGRAM_API_KEY: process.env.TELEGRAM_API_KEY,
   TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
 

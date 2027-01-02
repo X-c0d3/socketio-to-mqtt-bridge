@@ -11,7 +11,7 @@ export interface LogEntry {
 
 const MAX_ENTRIES = 1000;
 const MAX_TEXT_LENGTH = 4000;
-const SECRET_ENV_KEYS = ['WEB_PASSWORD', 'MQTT_PASSWORD', 'TELEGRAM_API_KEY', 'LINE_TOKEN', 'TESLA_CLIENT_SECRET'];
+const SECRET_ENV_KEYS = ['WEB_PASSWORD', 'MQTT_PASSWORD', 'TELEGRAM_API_KEY', 'TESLA_CLIENT_SECRET'];
 
 export const redactSecrets = (text: string): string => {
   let result = text

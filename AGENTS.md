@@ -63,7 +63,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 ## RUNTIME & CONFIG BASICS
 - Config lives in `.env.local` (preferred) or `.env`; loader logs which file is used (`src/constants/Constants.ts`).
 - Bridge vars: `SOCKET_IO_URL`, `SOCKET_IO_EVENT`, `MQTT_BROKER`, `MQTT_TOPIC_BASE`; optional broker auth: `MQTT_USERNAME`, `MQTT_PASSWORD`.
-- Tesla enrichment/control vars: `TESLAMATE_URL`, `TESLA_WALLCONNECTOR_URL`, `TESLA_CLIENT_ID`, `TESLA_CLIENT_SECRET`, `TESLA_OAUTH_BASE`, `TESLA_API_BASE`, `TESLA_PROXY_BASE`, `TESLA_VIN`, and `HOME_LOCATION` (`lat,lon`). Telegram uses `TELEGRAM_API_KEY` / `TELEGRAM_CHAT_ID`; LINE uses `LINE_TOKEN` / `LINE_SENDER_ID` and is not called by the current bridge flow.
+- Tesla enrichment/control vars: `TESLAMATE_URL`, `TESLA_WALLCONNECTOR_URL`, `TESLA_CLIENT_ID`, `TESLA_CLIENT_SECRET`, `TESLA_OAUTH_BASE`, `TESLA_API_BASE`, `TESLA_PROXY_BASE`, `TESLA_VIN`, and `HOME_LOCATION` (`lat,lon`). Telegram uses `TELEGRAM_API_KEY` / `TELEGRAM_CHAT_ID`.
 - Env files and `data/token.json` resolve relative to `process.cwd()`; run from the repository root. Existing process env values take precedence over dotenv defaults.
 - `data/token.json` must exist before invoking Tesla Fleet APIs; it stores OAuth tokens plus the daily command counter.
 - Never commit `.env*` or `data/token.json`. Compose has an active `env_file: .env` (on the server, `.env` holds the real values and is not in git).
@@ -140,7 +140,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 ## ERROR HANDLING & LOGGING
 - Always catch `axios` errors; log `error.response?.data || error.message` to keep outputs useful.
 - When retries/backoffs exist, share the running attempt as in `TokenKeeper.ts` to prevent stampedes.
-- For user-facing alerts (Telegram/LINE), degrade gracefully: log locally even if API call fails.
+- For user-facing alerts (Telegram), degrade gracefully: log locally even if API call fails.
 - Never swallow errors silently; return `null`/`false` and log context if a service layer fails so upstream callers can branch.
 - Use `console.error` for unexpected failures, `console.warn` for transient config issues, `console.log` for normal flow.
 
@@ -161,7 +161,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Respect the `maxDailyCommands` setting; update its default and the README if economic limits change.
 - Persist every counter mutation through `updateCommandCounter` to keep the on-disk state canonical.
 
-## TELEGRAM / LINE NOTIFY
+## TELEGRAM NOTIFY
 - Telegram bot credentials live in env vars; do not hardcode.
 - `sendTelegramNotify` currently logs every outgoing message—keep that behavior for auditing.
 - If you expand notifications, reuse these helpers; don't duplicate request code.
