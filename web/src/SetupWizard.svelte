@@ -11,7 +11,7 @@
 
   const STEPS: { title: Phrase; sections?: SectionId[]; required?: boolean }[] = [
     { title: 'Password' },
-    { title: 'Inverter and battery data', sections: ['socket'], required: true },
+    { title: 'Socket.IO server', sections: ['socket'], required: true },
     { title: 'MQTT broker', sections: ['mqtt'], required: true },
     { title: 'Car and charger', sections: ['car', 'charger'] },
     { title: 'Tesla Fleet API', sections: ['fleet'] },

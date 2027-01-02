@@ -23,7 +23,7 @@ export interface ConnectionSection {
 }
 
 export const SECTIONS: ConnectionSection[] = [
-  { id: 'socket', title: 'Inverter and battery data', hint: 'The Socket.IO server that sends the readings', icon: 'socket', test: 'socket', fields: [
+  { id: 'socket', title: 'Socket.IO server', hint: 'Passes on the data of your devices', icon: 'socket', test: 'socket', fields: [
     { key: 'socketUrl', label: 'Server address', help: 'Address and port of the Socket.IO server that your devices send to', example: 'http://192.168.1.10:4000', required: true },
     { key: 'socketEvent', label: 'Event name', help: 'Name of the event that carries the readings, as set on that server; upper and lower case count', example: 'ESP', required: true },
   ] },
