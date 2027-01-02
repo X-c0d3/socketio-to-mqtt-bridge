@@ -2,6 +2,7 @@ import path from 'path';
 import { AppConfig } from '../constants/Constants';
 import { getBridgeStatus, statusEvents, updateCarPlace } from '../services/BridgeStatus';
 import { rearmChargeCommand } from '../services/ChargeControl';
+import { energyMeter } from '../services/EnergyMeter';
 import { history } from '../services/History';
 import { settingsStore } from '../services/Settings';
 import { logBuffer } from '../util/LogBuffer';
@@ -29,6 +30,7 @@ export const startWebServer = async (): Promise<void> => {
         return getBridgeStatus();
       },
       getHistory: () => history.all(),
+      getEnergy: () => energyMeter.report(),
       onChargeRequest: rearmChargeCommand,
     });
     await app.listen({ port: WEB_PORT, host: '0.0.0.0' });

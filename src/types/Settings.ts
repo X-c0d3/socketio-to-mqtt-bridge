@@ -22,4 +22,13 @@ export interface Settings {
 
   publishInterval: number; // ms; shortest time between MQTT messages of one device
   lowBatteryAlert: number; // %; Telegram message when the home battery drops to this, 0 = off
+
+  // Electricity bill in the web UI; THB without VAT
+  touPeakRate: number; // per kWh
+  touOffPeakRate: number; // per kWh
+  ftRate: number; // per kWh
+  serviceCharge: number; // per month
+  vatPercent: number;
+  billingDay: number; // day of the month on which a new billing period starts
+  offPeakDays: string; // holidays besides weekends: MM-DD (every year) or YYYY-MM-DD, separated by commas
 }

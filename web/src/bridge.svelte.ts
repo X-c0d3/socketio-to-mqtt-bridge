@@ -1,5 +1,6 @@
 import { t } from './i18n.svelte';
 import type { HistoryPoint } from '../../src/services/History';
+import type { EnergyReport } from '../../src/types/Energy';
 import type { AutoState } from '../../src/types/AutoState';
 import type { Settings } from '../../src/types/Settings';
 
@@ -147,6 +148,15 @@ export const clearLogs = async (): Promise<boolean> => {
 export const loadHistory = async (): Promise<HistoryPoint[] | null> => {
   try {
     const response = await request('GET', '/api/history');
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+};
+
+export const loadEnergy = async (): Promise<EnergyReport | null> => {
+  try {
+    const response = await request('GET', '/api/energy');
     return response.ok ? await response.json() : null;
   } catch {
     return null;

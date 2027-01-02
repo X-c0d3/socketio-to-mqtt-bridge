@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { bridge, checkSession, logout } from './bridge.svelte';
   import AutoStatus from './AutoStatus.svelte';
+  import BillPanel from './BillPanel.svelte';
   import BatteryPanel from './BatteryPanel.svelte';
   import CarPanel from './CarPanel.svelte';
   import ChargePanel from './ChargePanel.svelte';
@@ -25,7 +26,7 @@
 
   const LANGUAGES: [Language, string][] = [['en', 'EN'], ['th', 'ไทย']];
   let settingsOpen = $state(false);
-  let logsOpen = $state(true);
+  let logsOpen = $state(false); // the bill and the open logs share one place
   let browserTime = $state(Date.now());
   const now = $derived(browserTime + bridge.clockOffset);
   const status = $derived(bridge.status);
@@ -68,7 +69,7 @@
     {#if status.settingsError}
       <p class="banner" role="alert">{t('settings.json is invalid')}: {status.settingsError}</p>
     {/if}
-    <main class={{ split: logsOpen }}>
+    <main>
       <div class="dashboard">
         <div class="columns">
           <div class="column first"><EnergyFlow {energy} {target} carSoc={status.car?.soc ?? null} /><div class="rest"><MapPanel car={status.car} {now} /><CarPanel car={status.car} /></div></div>
@@ -76,7 +77,10 @@
           <div class="column third"><Gauges {energy} /><div class="rest"><InverterPanel inverter={status.inverter} {now} /><HistoryChart {energy} /></div></div>
         </div>
       </div>
-      <Logs bind:open={logsOpen} />
+      <div class="side">
+        {#if !logsOpen}<BillPanel settings={status.settings} {now} />{/if}
+        <Logs bind:open={logsOpen} />
+      </div>
     </main>
   </div>
   {#if settingsOpen}<SettingsDrawer settings={status.settings} onclose={() => (settingsOpen = false)} />{/if}
@@ -98,6 +102,7 @@
   .language button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
   .banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 12px; padding: .6rem 1rem; margin-bottom: 1rem; }
   main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+  .side { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
   .dashboard { container-type: inline-size; display: grid; }
   .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
   /* One column: energy, charging control, car, battery, gauges, inverter, chart, map. */
@@ -121,7 +126,9 @@
     .column > :global(:first-child) { align-content: space-between; }
   }
   @media (min-width: 1180px) {
-    .split { grid-template-columns: minmax(0, 1fr) clamp(22rem, 24.5vw, 38rem); }
+    main { grid-template-columns: minmax(0, 1fr) clamp(22rem, 24.5vw, 38rem); }
+    /* Beside the dashboard: stay in view while the dashboard scrolls. */
+    .side { position: sticky; top: .75rem; height: calc(100dvh - 5.2rem); }
   }
   @media (max-width: 860px) {
     .page { padding: 0 .75rem 1rem; }

@@ -29,6 +29,13 @@ The MaxSky card reads `<MQTT_TOPIC_BASE>/SOLAR_OF_THINGS/state` from the MQTT br
 hidden when nothing is published there. With it, "Solar" is the panels' own power; without
 it, "Solar" is the inverter's PV input.
 
+The electricity bill card shares its place with the console logs: opening the logs hides it. It shows the last
+7 days or the last 6 bills (a bill starts on `billingDay` and is named after the month in which it ends): grid
+import, the whole home's use, and what solar saved. Select a bar to see one day or bill. The amounts are estimates from the
+inverter's lifetime counters and the TOU rates in the settings, not the utility's bill. Daily totals are kept in
+`data/energy.json`, written every 10 minutes. They survive restarts, and use while the bridge was
+off is added when it is back, spread evenly over that time. Counting starts with the first run of this version.
+
 The car location card needs no API key: Leaflet with a satellite view (Esri) and a road
 map (OpenStreetMap). The browser needs internet access, and those map servers can tell
 from the requested images which area is shown.
@@ -93,6 +100,10 @@ changes apply without a restart, and omitted keys keep their defaults:
 | `maxDailyCommands` | 330 (10% of it, at most 30, is kept for lowering) |
 | `publishInterval` (ms) | 3000; shortest time between MQTT messages of one device, 1000-30000 |
 | `lowBatteryAlert` (%) | 25; one Telegram message when the home battery drops to this, and again only after it recovers 5% above it; 0-90, 0 = off |
+| `touPeakRate` / `touOffPeakRate` / `ftRate` (THB per kWh) | 5.7982 / 2.6369 / 0.1623 |
+| `serviceCharge` (THB per month) / `vatPercent` | 24.62 / 7 |
+| `billingDay` | 28; first day of a new bill, 1-28 |
+| `offPeakDays` | Public holidays charged Off-Peak all day, besides weekends: `MM-DD` every year or `YYYY-MM-DD`, separated by commas. Add the lunar holidays (Makha, Visakha, Asalha, Khao Phansa) every year |
 
 Amps must be 5-32. Only use values that your car, breaker, and wiring support.
 An invalid edit is ignored; an invalid file at startup means Bypass until fixed.

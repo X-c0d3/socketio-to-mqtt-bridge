@@ -21,4 +21,13 @@ export const settingsStore = new SettingsStore(path.join(process.cwd(), 'data', 
   maxDailyCommands: 330,
   publishInterval: 3000, // ms
   lowBatteryAlert: 25, // %
+  // PEA/MEA residential TOU below 22 kV; Ft and the service charge as in the user's Home Assistant card (2027-01)
+  touPeakRate: 5.7982,
+  touOffPeakRate: 2.6369,
+  ftRate: 0.1623,
+  serviceCharge: 24.62,
+  vatPercent: 7,
+  billingDay: 28,
+  // Public holidays without substitution days. Those of the lunar calendar differ every year (2027: Visakha, Khao Phansa).
+  offPeakDays: '01-01, 04-06, 04-13, 04-14, 04-15, 05-01, 05-04, 06-03, 07-28, 08-12, 10-13, 10-23, 12-05, 12-10, 12-31, 2027-05-20, 2027-07-19',
 });

@@ -143,8 +143,9 @@
   .error { color: var(--bad); }
   .latest { position: absolute; right: 1.2rem; bottom: 1rem; font-size: .88rem; }
   @media (min-width: 1180px) {
-    /* Beside the dashboard: stay in view while the dashboard scrolls. */
-    section.open { position: sticky; top: .75rem; height: calc(100dvh - 5.2rem); }
+    /* Fills the column beside the dashboard. */
+    section { flex: none; }
+    section.open { flex: 1; min-height: 0; }
     .open .lines { height: 100%; padding: .6rem .8rem; font-size: .77rem; line-height: 1.5; }
     .open .lines p { gap: .6rem; }
     .open .tools { flex-basis: 100%; justify-content: flex-start; }

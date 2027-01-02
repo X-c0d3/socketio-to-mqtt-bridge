@@ -6,10 +6,10 @@
 
   let { settings }: { settings: Settings } = $props();
 
-  type NumberKey = 'minAmpsWeekday' | 'minAmpsWeekend' | 'maxAmps' | 'maxAmpsMobile' | 'chargeHourStart' | 'chargeHourEnd' | 'importThreshold' | 'zeroThreshold' | 'batteryChargeThreshold' | 'adjustDelay' | 'gridAvgSamples' | 'maxDailyCommands' | 'publishInterval' | 'lowBatteryAlert';
+  type NumberKey = 'minAmpsWeekday' | 'minAmpsWeekend' | 'maxAmps' | 'maxAmpsMobile' | 'chargeHourStart' | 'chargeHourEnd' | 'importThreshold' | 'zeroThreshold' | 'batteryChargeThreshold' | 'adjustDelay' | 'gridAvgSamples' | 'maxDailyCommands' | 'publishInterval' | 'lowBatteryAlert' | 'touPeakRate' | 'touOffPeakRate' | 'ftRate' | 'serviceCharge' | 'vatPercent' | 'billingDay';
 
   const FREE_DAILY_COMMANDS = 330;
-  interface Field { key: NumberKey; label: Phrase; unit: Phrase | ''; min: number; max: number; wide?: boolean; arrow?: 'up' | 'down' }
+  interface Field { key: NumberKey; label: Phrase; unit: Phrase | ''; min: number; max: number; wide?: boolean; step?: number; arrow?: 'up' | 'down' }
   const GROUPS: { title: Phrase; hint: Phrase; icon: IconName; fields: Field[] }[] = [
     { title: 'Current limits', hint: 'How low and high Auto may set the car', icon: 'bolt', fields: [
       { key: 'minAmpsWeekday', label: 'Minimum, Mon–Fri', unit: 'A', min: 5, max: 32 },
@@ -37,6 +37,14 @@
     { title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
       { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
     ] },
+    { title: 'Electricity bill', hint: 'TOU rates before VAT; changes also apply to past days', icon: 'bill', fields: [
+      { key: 'touPeakRate', label: 'On-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001 },
+      { key: 'touOffPeakRate', label: 'Off-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001 },
+      { key: 'ftRate', label: 'Ft per unit', unit: 'THB', min: -10, max: 10, step: 0.0001 },
+      { key: 'serviceCharge', label: 'Service charge per month', unit: 'THB', min: 0, max: 10000, step: 0.01 },
+      { key: 'vatPercent', label: 'VAT', unit: '%', min: 0, max: 100, step: 0.01 },
+      { key: 'billingDay', label: 'New bill starts on day', unit: '', min: 1, max: 28 },
+    ] },
   ];
 
   const toForm = (value: Settings) => ({ ...value, adjustDelay: value.adjustDelay / 1000, publishInterval: value.publishInterval / 1000 });
@@ -52,6 +60,7 @@
     for (const key of GROUPS.flatMap((group) => group.fields.map(({ key }) => key))) {
       if (next[key] !== settings[key]) patch[key] = next[key];
     }
+    if (next.offPeakDays.trim() !== settings.offPeakDays) patch.offPeakDays = next.offPeakDays.trim();
     return patch as Partial<Settings>;
   });
   const changeCount = $derived(Object.keys(changes).length);
@@ -77,12 +86,18 @@
       <fieldset>
         <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
         <div class="fields">
-          {#each group.fields as { key, label, unit, min, max, wide, arrow }}
+          {#each group.fields as { key, label, unit, min, max, wide, step, arrow }}
             <label class={{ wide, changed: key in changes }}>
               <span class="name">{#if arrow}<i class={arrow} aria-hidden="true">{arrow === 'up' ? '↑' : '↓'}</i>{/if}{t(label)}</span>
-              <span class="entry num"><input type="number" required {min} {max} step="1" bind:value={form[key]} />{#if unit}<span class="unit">{t(unit)}</span>{/if}</span>
+              <span class="entry num"><input type="number" required {min} {max} step={step ?? 1} bind:value={form[key]} />{#if unit}<span class="unit">{t(unit)}</span>{/if}</span>
             </label>
           {/each}
+          {#if group.icon === 'bill'}
+            <label class={['wide', 'days', { changed: 'offPeakDays' in changes }]}>
+              <span class="name">{t('Holidays charged Off-Peak (MM-DD every year, or YYYY-MM-DD)')}</span>
+              <span class="entry num"><textarea rows="3" maxlength="2000" spellcheck="false" bind:value={form.offPeakDays}></textarea></span>
+            </label>
+          {/if}
         </div>
       </fieldset>
     {/each}
@@ -114,6 +129,9 @@
   .entry:focus-within { border-color: var(--grid); }
   .changed .entry { border-color: var(--g-orange); }
   .wide .entry { flex: none; width: 8.6rem; }
+  .days { display: grid; justify-content: stretch; align-items: stretch; gap: .35rem; }
+  .days .entry { width: auto; }
+  textarea { flex: 1; min-width: 0; padding: .5rem 0; background: none; border: 0; outline: 0; resize: vertical; font: inherit; font-size: .88rem; color: inherit; }
   input { flex: 1; min-width: 0; width: 100%; padding: .5rem 0; background: none; border: 0; outline: 0; font-size: 1.1rem; font-weight: 600; appearance: textfield; }
   input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
   .unit { flex: none; padding-left: .4rem; font-size: .85rem; color: var(--muted); }

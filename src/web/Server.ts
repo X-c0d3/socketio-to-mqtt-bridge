@@ -22,6 +22,7 @@ export interface WebServerOptions {
   statusEvents: EventEmitter;
   getStatus: () => object;
   getHistory: () => object[];
+  getEnergy: () => object;
   onChargeRequest: () => void;
 }
 
@@ -100,6 +101,8 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
   app.get('/api/status', { preHandler: requireLogin }, async () => getStatus());
 
   app.get('/api/history', { preHandler: requireLogin }, async () => options.getHistory());
+
+  app.get('/api/energy', { preHandler: requireLogin }, async () => options.getEnergy());
 
   app.delete('/api/logs', { preHandler: requireLogin }, async () => {
     logs.clear();

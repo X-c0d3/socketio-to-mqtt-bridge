@@ -13,6 +13,7 @@ import { publishStatus, recordBattery, recordInverter, recordMaxSky, recordPower
 import { createChargeCompleteNotifier } from './services/ChargeCompleteNotifier';
 import { getFleetApiCounter, solarChargingControl } from './services/ChargeControl';
 import { startDeviceWatch } from './services/DeviceWatch';
+import { energyMeter } from './services/EnergyMeter';
 import { createLowBatteryNotifier } from './services/LowBatteryNotifier';
 import { parseMaxSky } from './services/MaxSky';
 import { settingsStore } from './services/Settings';
@@ -179,6 +180,7 @@ const stopTokenRenewal = startTokenRenewal();
 process.on('SIGINT', () => {
   stopDeviceWatch();
   stopTokenRenewal();
+  energyMeter.save();
   mqttClient.end();
   socket.disconnect();
   process.exit(0);

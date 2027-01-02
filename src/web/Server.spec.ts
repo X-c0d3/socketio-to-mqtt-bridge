@@ -21,6 +21,7 @@ const setup = async (password: string | undefined = PASSWORD) => {
     minAmpsWeekday: 5, minAmpsWeekend: 10, minimizeGrid: false, maxAmps: 16, maxAmpsMobile: 13,
     chargeHourStart: 9, chargeHourEnd: 16, importThreshold: 130, zeroThreshold: 65, batteryChargeThreshold: 1000,
     adjustDelay: 40000, gridAvgSamples: 10, maxDailyCommands: 330, publishInterval: 3000, lowBatteryAlert: 25,
+    touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01',
   });
   const logs = new LogBuffer();
   const state = { chargeRequests: 0 };
@@ -28,6 +29,7 @@ const setup = async (password: string | undefined = PASSWORD) => {
     password: password || undefined, staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
     getStatus: () => ({ settings: settings.get() }),
     getHistory: () => [],
+    getEnergy: () => ({ since: null, days: [] }),
     onChargeRequest: () => { state.chargeRequests++; },
   });
   const login = async () => {
@@ -40,7 +42,7 @@ const setup = async (password: string | undefined = PASSWORD) => {
 test('API needs a login; the page itself does not', async () => {
   const { app, settings } = await setup();
   assert.equal((await app.inject('/')).statusCode, 200);
-  for (const url of ['/api/status', '/api/history', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
+  for (const url of ['/api/status', '/api/history', '/api/energy', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
   const patch = await app.inject({ method: 'PATCH', url: '/api/settings', payload: { chargeMode: 'bypass' } });
   assert.equal(patch.statusCode, 401);
   assert.equal(settings.get().chargeMode, 'solar');

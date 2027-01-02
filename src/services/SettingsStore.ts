@@ -5,6 +5,15 @@ import { Settings } from '../types/Settings';
 type Validator = (value: unknown) => boolean;
 
 const intBetween = (min: number, max: number): Validator => (value) => Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+const numberBetween = (min: number, max: number): Validator => (value) => typeof value === 'number' && value >= min && value <= max;
+const isDay = (text: string): boolean => {
+  const match = /^(?:(\d{4})-)?(\d\d-\d\d)$/.exec(text);
+  if (!match) return false;
+  const date = new Date(`${match[1] ?? '2024'}-${match[2]}T00:00:00Z`); // a leap year, so that 02-29 is accepted
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(5, 10) === match[2];
+};
+const isDayList: Validator = (value) => typeof value === 'string' && value.length <= 2000
+  && (value.trim() === '' || value.split(',').every((day) => isDay(day.trim())));
 const isAmps = intBetween(5, 32);
 
 const VALIDATORS: Record<keyof Settings, Validator> = {
@@ -25,6 +34,13 @@ const VALIDATORS: Record<keyof Settings, Validator> = {
   maxDailyCommands: intBetween(10, 5000),
   publishInterval: intBetween(1000, 30000),
   lowBatteryAlert: intBetween(0, 90),
+  touPeakRate: numberBetween(0, 100),
+  touOffPeakRate: numberBetween(0, 100),
+  ftRate: numberBetween(-10, 10), // Ft can be a discount
+  serviceCharge: numberBetween(0, 10000),
+  vatPercent: numberBetween(0, 100),
+  billingDay: intBetween(1, 28),
+  offPeakDays: isDayList,
 };
 
 export const validateOverrides = (raw: unknown, defaults: Settings): Partial<Settings> => {

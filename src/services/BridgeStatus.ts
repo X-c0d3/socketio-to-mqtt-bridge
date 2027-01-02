@@ -2,6 +2,7 @@ import { EventEmitter } from 'events';
 import { carPlace } from './CarPlace';
 import { getAutoState, getFleetApiCounter } from './ChargeControl';
 import { reservedForLowering } from './ChargeController';
+import { energyMeter, readMeter } from './EnergyMeter';
 import { history } from './History';
 import { MaxSkyValues } from './MaxSky';
 import { settingsStore } from './Settings';
@@ -69,6 +70,8 @@ export const recordInverter = (data: any): void => {
   const { deviceState, ...device } = data;
   const at = Date.now();
   inverter = { gridKw: numberOrNull(deviceState?.grid_power), pvKw: numberOrNull(deviceState?.pv_power), state: deviceState ?? {}, device, at };
+
+  energyMeter.add(readMeter(deviceState), at);
 
   const { wallCharge, fetchedAt } = getLatestTeslaSnapshot();
   let carKw: number | null = null;
