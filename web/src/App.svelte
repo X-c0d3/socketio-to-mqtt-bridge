@@ -36,6 +36,23 @@
   const shown = smooth(() => target ?? ({} as Energy));
   const energy = $derived(target && (Object.keys(shown.current).length ? shown.current : target));
 
+  // Height of the first two rows of the dashboard, so that the bill ends level with the cards beside it.
+  let columns = $state<HTMLElement>();
+  let rowsHeight = $state<number | null>(null);
+  $effect(() => {
+    if (!columns) return;
+    const top = columns;
+    const cards = ['.second .rest > :first-child', '.third .rest > :first-child'].map((card) => top.querySelector<HTMLElement>(card)!);
+    const measure = () => {
+      const [battery, inverter] = cards.map((card) => card.offsetTop + card.offsetHeight);
+      // Only with three columns do these cards share a row.
+      rowsHeight = Math.abs(battery - inverter) <= 1 ? battery - top.offsetTop : null;
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of [top, ...top.querySelectorAll('.column > :first-child'), ...cards]) observer.observe(element);
+    return () => observer.disconnect();
+  });
+
   onMount(() => {
     void checkSession();
     const timer = setInterval(() => (browserTime = Date.now()), 1000);
@@ -71,13 +88,13 @@
     {/if}
     <main>
       <div class="dashboard">
-        <div class="columns">
+        <div class="columns" bind:this={columns}>
           <div class="column first"><EnergyFlow {energy} {target} carSoc={status.car?.soc ?? null} /><div class="rest"><MapPanel car={status.car} {now} /><CarPanel car={status.car} /></div></div>
           <div class="column second"><ChargePanel {status} {now} /><div class="rest"><BatteryPanel battery={status.battery} {now} /><MaxSkyPanel device={status.maxSky} {now} /></div></div>
           <div class="column third"><Gauges {energy} /><div class="rest"><InverterPanel inverter={status.inverter} {now} /><HistoryChart {energy} /></div></div>
         </div>
       </div>
-      <div class="side">
+      <div class={['side', { aligned: rowsHeight !== null }]} style:--rows={`${rowsHeight ?? 0}px`}>
         {#if !logsOpen}<BillPanel settings={status.settings} {now} {energy} />{/if}
         <Logs bind:open={logsOpen} />
       </div>
@@ -129,6 +146,8 @@
     main { grid-template-columns: minmax(0, 1fr) clamp(22rem, 24.5vw, 38rem); }
     /* Beside the dashboard: stay in view while the dashboard scrolls. */
     .side { position: sticky; top: .75rem; height: calc(100dvh - 5.2rem); }
+    /* The two rows, and the closed logs below them. On a low screen it scrolls until its end is in view. */
+    .side.aligned { --side: calc(var(--rows) + var(--gap) + 3.9rem + 2px); height: var(--side); top: min(.75rem, calc(100dvh - var(--side) - .75rem)); }
   }
   @media (max-width: 860px) {
     .page { padding: 0 .75rem 1rem; }

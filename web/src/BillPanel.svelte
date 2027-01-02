@@ -33,7 +33,6 @@
     { label: (exporting ? 'Grid export' : 'Grid import') as Phrase, icon: 'grid' as const, tone: 't-power', kw: exporting ? energy.exportKw : energy.importKw },
     { label: 'Whole home' as Phrase, icon: 'home' as const, tone: 't-good', kw: energy.totalKw },
   ]);
-  const solarShare = $derived(energy.totalKw && energy.importKw !== null ? Math.max(0, Math.min(1, 1 - energy.importKw / energy.totalKw)) * 100 : null);
   // From power and voltage, because the inverter reports no current for the whole home.
   const amps = (kw: number | null) => (kw === null || !energy.gridVolts ? null : (kw * 1000) / energy.gridVolts);
 
@@ -78,8 +77,6 @@
   </div>
   <div class="body">
     <div class="live num">
-      <p><span class="muted">{t('Solar share now')}</span><strong>{fixed(solarShare)}%</strong></p>
-      <div class="track" aria-hidden="true"><i style:width={`${solarShare ?? 0}%`}></i></div>
       <ul class="sums two">
         {#each live as { label, icon, tone, kw } (icon)}
           <li class={tone}><span><Icon name={icon} size={16} />{t(label)}</span><strong>{power(kw)[0]}<small>{power(kw)[1]}</small></strong><span>{fixed(energy.gridVolts)} V · {fixed(amps(kw), 2)} A</span></li>
@@ -159,15 +156,11 @@
   .sums.two { grid-template-columns: 1fr 1fr; }
   .live, .current { padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
   .current p { display: flex; justify-content: space-between; gap: .8rem; font-size: .9rem; }
-  .current .track { height: 6px; margin: .4rem 0 .5rem; }
-  .current .track i { background: var(--grid); }
   .current dl { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
   .current dl div { align-items: baseline; padding: 0; }
   .current dd { font-size: 1.1rem; font-weight: 650; }
-  .live p { display: flex; align-items: baseline; justify-content: space-between; font-size: .88rem; }
-  .live p strong { font-size: 1.5rem; font-weight: 650; line-height: 1.2; color: var(--good); }
-  .track { height: 8px; margin: .3rem 0 .7rem; border-radius: 4px; background: var(--raised); overflow: hidden; }
-  .track i { display: block; height: 100%; border-radius: 4px; background: var(--battery); transition: width .6s ease-out; }
+  .track { height: 6px; margin: .4rem 0 .5rem; border-radius: 4px; background: var(--raised); overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 4px; background: var(--grid); transition: width .6s ease-out; }
   .sums li { display: grid; align-content: start; gap: .15rem; padding: .6rem .7rem; border-radius: 10px; background: linear-gradient(160deg, color-mix(in srgb, var(--ink) 15%, #262626), #262626); }
   .sums span { font-size: .8rem; color: var(--muted); }
   .sums span :global(svg), h3 :global(svg) { flex: none; color: var(--ink); }
@@ -178,7 +171,7 @@
   .bars button { flex: 1; min-width: 0; display: grid; grid-template-rows: 1fr auto; gap: .3rem; padding: .3rem 0; border: 0; border-radius: 8px; background: none; font-size: .78rem; transition: opacity .15s; }
   .bars button:hover, .bars button[aria-pressed='true'] { background: #292929; }
   .bars .dim { opacity: .45; }
-  .pair { display: flex; min-height: 7.5rem; justify-content: center; gap: 2px; border-bottom: 1px solid var(--line); }
+  .pair { display: flex; min-height: 5.5rem; justify-content: center; gap: 2px; border-bottom: 1px solid var(--line); }
   .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 42%; max-width: 1.9rem; }
   .bar small { font-size: .72rem; white-space: nowrap; color: var(--text); }
   .bar i { display: block; flex: none; width: 100%; height: calc((100% - 1.4rem) * var(--part)); border-radius: 4px 4px 0 0; transition: height .4s ease-out; }

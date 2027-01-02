@@ -272,7 +272,6 @@ export const th = {
   'Alert when the home battery drops to': 'แจ้งเตือนเมื่อแบตเตอรี่บ้านลดลงถึง',
   'Notifications': 'การแจ้งเตือน',
   'One Telegram message per drop; 0 turns it off': 'ส่ง Telegram ครั้งเดียวต่อการลดลงหนึ่งรอบ ใส่ 0 เพื่อปิด',
-  'Solar share now': 'ใช้จากโซลาร์ตอนนี้',
   'Electricity bill': 'ค่าไฟ',
   'Rates before VAT; changes also apply to past days': 'เรตก่อน VAT แก้แล้วยอดย้อนหลังจะคิดใหม่ด้วย',
   'On-Peak': 'On-Peak',
