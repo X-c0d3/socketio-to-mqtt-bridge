@@ -5,14 +5,17 @@ import { describeError } from '../util/SafeError';
 
 const MAX_PLACES = 20;
 const MAX_NAME = 40;
-const EMPTY: Places = { list: [], active: 0, solar: 0 };
+const DEFAULT_RADIUS_M = 200; // less may miss a parked car when GPS is inaccurate
+const MIN_RADIUS_M = 20;
+const MAX_RADIUS_M = 2000;
+const EMPTY: Places = { list: [], active: 0, solar: 0, radiusM: DEFAULT_RADIUS_M, whileParked: false };
 
 const isCoordinate = (value: unknown, limit: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value !== 0 && Math.abs(value) <= limit;
 
 // Returns a clean copy, or throws an error that the web UI can show.
 export const validatePlaces = (raw: unknown): Places => {
-  const { list, active, solar } = (raw ?? {}) as Partial<Places>;
+  const { list, active, solar, radiusM = DEFAULT_RADIUS_M, whileParked = false } = (raw ?? {}) as Partial<Places>;
   if (!Array.isArray(list) || !list.length) throw new Error('keep at least one place');
   if (list.length > MAX_PLACES) throw new Error(`no more than ${MAX_PLACES} places`);
   const clean = list.map((item: Partial<SavedPlace> | null): SavedPlace => {
@@ -24,7 +27,9 @@ export const validatePlaces = (raw: unknown): Places => {
   if (new Set(clean.map(({ name }) => name)).size !== clean.length) throw new Error('two places have the same name');
   const isIndex = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < clean.length;
   if (!isIndex(active) || !isIndex(solar)) throw new Error('choose the active place and the solar home');
-  return { list: clean, active, solar };
+  if (!Number.isInteger(radiusM) || radiusM < MIN_RADIUS_M || radiusM > MAX_RADIUS_M) throw new Error(`the radius must be ${MIN_RADIUS_M} to ${MAX_RADIUS_M} m`);
+  if (typeof whileParked !== 'boolean') throw new Error('invalid value for "whileParked"');
+  return { list: clean, active, solar, radiusM, whileParked };
 };
 
 // The saved places in data/places.json, empty until the first save. Kept apart from settings.json,

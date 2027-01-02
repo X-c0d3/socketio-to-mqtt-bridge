@@ -10,13 +10,14 @@ import { readCarIcons } from '../util/CarIcons';
 import { describeError } from '../util/SafeError';
 import { JSDOM } from 'jsdom';
 import { createEmptyTeslaMate, TeslaMateResponse } from '../types/TeslaMateResponse';
-import { getActivePlace } from './Places';
+import { Measurement, needsMeasuring } from '../util/DistanceCheck';
+import { getActivePlace, placesStore } from './Places';
 import { getDistanceKm, toLocalDateTimeTH } from '../util/Helper';
 
 const notChargeStatus: string[] = ['offline', 'sleep'];
 const chargingStatus: string[] = ['charging'];
 let lastDistanceFromHomeKm: number | null = null;
-let measuredFrom: string | null = null; // the active place of that distance
+let measured: Measurement | null = null;
 let waypointName: string = '';
 // Published over MQTT, so the text stays as Home Assistant already knows it; the web UI hides it.
 export const UNKNOWN_ROAD = 'ไม่ทราบชื่อถนน';
@@ -269,14 +270,17 @@ const getTeslaMateInfo = async (): Promise<TeslaMateResponse | null> => {
     const isMoving = typeof tesla.speed === 'number' && Number.isFinite(tesla.speed) && tesla.speed > 0;
     const place = getActivePlace();
     const from = place ? `${place.lat},${place.lng}` : '';
-    // Another active place: the kept distance is wrong, so measure once even while parked.
-    const placeChanged = measuredFrom !== null && from !== measuredFrom;
-    if (placeChanged) lastDistanceFromHomeKm = null;
-    measuredFrom = from;
-    if (isMoving || placeChanged) {
+    const car = tesla.lat && tesla.lng ? { lat: tesla.lat, lon: tesla.lng } : null;
+    const measure = needsMeasuring(measured, from, car, isMoving, placesStore.get().whileParked);
+    if (measured?.from !== from) {
+      lastDistanceFromHomeKm = null; // it was measured from another place
+      measured = { from, at: null };
+    }
+    if (measure) {
       const distance = await getPreferredDistanceFromHomeKm(tesla.lat, tesla.lng);
       if (distance !== null) {
         lastDistanceFromHomeKm = Number(distance.toFixed(3));
+        measured = { from, at: car };
       }
     }
     tesla.distanceFromHomeKm = lastDistanceFromHomeKm;

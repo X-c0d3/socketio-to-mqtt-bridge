@@ -92,7 +92,7 @@
     <main>
       <div class="dashboard">
         <div class="columns" bind:this={columns}>
-          <div class="column first"><EnergyFlow {energy} {target} carSoc={status.car?.soc ?? null} {status} {now} /><div class="rest"><MapPanel car={status.car} charger={status.charger} {now} /><CarPanel car={status.car} /></div></div>
+          <div class="column first"><EnergyFlow {energy} {target} carSoc={status.car?.soc ?? null} {status} {now} /><div class="rest"><MapPanel car={status.car} charger={status.charger} {now} whileParked={status.places.whileParked} /><CarPanel car={status.car} /></div></div>
           <div class="column second"><ChargePanel {status} {now} /><div class="rest"><BatteryPanel battery={status.battery} {now} /><MaxSkyPanel device={status.maxSky} {now} /></div></div>
           <div class="column third"><Gauges {energy} /><div class="rest"><InverterPanel inverter={status.inverter} {now} /><HistoryChart {energy} /></div></div>
         </div>

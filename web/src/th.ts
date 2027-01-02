@@ -422,4 +422,13 @@ export const th = {
   'No place yet, so no distance is measured and Auto does not adjust charging.': 'ยังไม่มีสถานที่ จึงยังไม่วัดระยะทาง และ Auto ยังไม่ปรับการชาร์จ',
   'In Google Maps, press and hold (or right-click) a spot to copy its position.': 'ใน Google Maps กดค้าง (หรือคลิกขวา) ที่จุดนั้นเพื่อคัดลอกพิกัด',
   'Enter it as latitude, longitude, for example 13.7563, 100.5018': 'ใส่เป็น ละติจูด, ลองจิจูด เช่น 13.7563, 100.5018',
+  'Distance while parked': 'แสดงระยะทางตอนจอด',
+  'Measured once after the car stops': 'วัดครั้งเดียวหลังรถจอด',
+  'Shown only while driving': 'แสดงเฉพาะตอนรถวิ่ง',
+  'Auto charging': 'การชาร์จ',
+  'General': 'ทั่วไป',
+  'Unsaved changes': 'มีค่าที่ยังไม่ได้บันทึก',
+  'Distance': 'ระยะทาง',
+  'The car is at a place within': 'ถือว่ารถอยู่ที่สถานที่นั้น ในระยะ',
+  'm': 'เมตร',
 } as const satisfies Record<string, string>;

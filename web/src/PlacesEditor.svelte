@@ -49,6 +49,14 @@
     <button type="button" disabled={rows.rows.length >= MAX_PLACES} onclick={() => add('')}>{t('Add a place')}</button>
     {#if carPosition}<button type="button" disabled={rows.rows.length >= MAX_PLACES} onclick={() => add(carPosition)}>{t("Add the car's position")}</button>{/if}
   </div>
+  <label class="radius">
+    <span>{t('The car is at a place within')}</span>
+    <span class="entry num"><input type="number" required min="20" max="2000" step="1" bind:value={rows.radiusM} /><span class="muted">{t('m')}</span></span>
+  </label>
+  <button type="button" class="switch" role="switch" aria-checked={rows.whileParked} onclick={() => (rows.whileParked = !rows.whileParked)}>
+    <span><strong>{t('Distance while parked')}</strong><small>{t(rows.whileParked ? 'Measured once after the car stops' : 'Shown only while driving')}</small></span>
+    <i aria-hidden="true"></i>
+  </button>
   <p class="muted">{t('The sun marks the solar home: Auto adjusts charging only there, whichever place is chosen.')} {t('In Google Maps, press and hold (or right-click) a spot to copy its position.')}</p>
 </div>
 
@@ -74,5 +82,11 @@
   .add { display: flex; flex-wrap: wrap; gap: .5rem; }
   .add button { padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); font-size: .85rem; }
   .add button:hover:enabled { border-color: #5c5c5c; }
+  .radius { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .88rem; color: #cfcfcf; }
+  .entry { flex: none; display: flex; align-items: center; width: 8.6rem; padding: 0 .75rem; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  .entry:hover { border-color: #5c5c5c; }
+  .entry:focus-within { border-color: var(--grid); }
+  .entry input { flex: 1; min-width: 0; width: 100%; padding: .5rem 0; background: none; border: 0; outline: 0; font-size: 1.1rem; font-weight: 600; color: var(--text); appearance: textfield; }
+  .entry input::-webkit-inner-spin-button, .entry input::-webkit-outer-spin-button { appearance: none; margin: 0; }
   p { font-size: .8rem; line-height: 1.4; }
 </style>

@@ -50,7 +50,6 @@ const AppConfig = {
   TELEGRAM_API_KEY: process.env.TELEGRAM_API_KEY,
   TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
 
-  HOME_RADIUS_KM: Number(process.env.HOME_RADIUS_KM || 0.2), // 200 meters; less may miss a parked car when GPS is inaccurate
 };
 
 export { AppConfig };

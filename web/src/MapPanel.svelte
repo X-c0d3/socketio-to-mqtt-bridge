@@ -9,10 +9,10 @@
   import CarView from './CarView.svelte';
   import { fixed, STALE_MS } from './format';
   import Icon from './Icon.svelte';
-  import { placeName } from './places';
+  import { distanceText, placeName } from './places';
   import { satelliteLayer } from './satellite';
 
-  let { car, charger, now }: { car: Status['car']; charger: Status['charger']; now: number } = $props();
+  let { car, charger, now, whileParked }: { whileParked: boolean; car: Status['car']; charger: Status['charger']; now: number } = $props();
 
   const PIN = '<svg viewBox="0 0 34 44" aria-hidden="true"><path d="M17 43C17 43 32 27 32 16A15 15 0 0 0 2 16C2 27 17 43 17 43Z"/><circle cx="17" cy="16" r="5.500"/></svg>';
   type Place = { lat: number; lng: number };
@@ -134,12 +134,7 @@
       : moving ? `${t('Driving')} ${fixed(car?.speedKmh, 0)} km/h`
         : car?.atPlace ? t('Parked at {place}', { place: placeName(car.atPlace) }) : t('Parked'),
   );
-  // The bridge measures distance only while the car moves, so show it only then.
-  const distance = $derived.by(() => {
-    const km = car?.distanceFromHomeKm ?? null;
-    if (stale || !moving || km === null) return '';
-    return km < 1 ? `${Math.round(km * 1000)} m` : `${fixed(km)} km`;
-  });
+  const distance = $derived(stale ? '' : distanceText(car, whileParked));
   // While driving, the road from our own OSRM is newer than the looked-up one.
   const road = $derived((moving && car?.road) || car?.place?.road || '');
   const near = $derived(car?.place?.near ?? '');
@@ -191,6 +186,9 @@
   .top p { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .88rem; }
   strong { flex: none; font-weight: 600; }
   strong span { font-size: .88rem; font-weight: 400; }
+  /* A long name of a place is cut, not the distance. */
+  .top strong { flex: 0 1 auto; display: flex; align-items: baseline; gap: .35rem; min-width: 0; white-space: nowrap; }
+  .top strong span { overflow: hidden; text-overflow: ellipsis; }
   a { flex: none; margin-left: auto; color: var(--text); font-size: .88rem; }
   .map { position: relative; flex: 1; min-height: 18rem; display: grid; background: var(--raised); }
   .where { display: flex; align-items: center; gap: .7rem; padding: .55rem 1.1rem; line-height: 1.35; }

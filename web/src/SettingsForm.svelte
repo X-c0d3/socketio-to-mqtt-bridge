@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { locale, t, type Phrase } from './i18n.svelte';
   import { loadFtRate, savePlaces, saveSettings, type Settings, type Status } from './bridge.svelte';
   import { askConfirm } from './confirm.svelte';
@@ -15,34 +16,36 @@
 
   const FREE_DAILY_COMMANDS = 330;
   interface Field { key: NumberKey; label: Phrase; unit: Phrase | ''; min: number; max: number; wide?: boolean; step?: number; tariff?: Settings['tariffMode']; arrow?: 'up' | 'down' }
-  const GROUPS: { title: Phrase; hint: Phrase; icon: IconName; fields: Field[] }[] = [
-    { title: 'Current limits', hint: 'How low and high Auto may set the car', icon: 'bolt', fields: [
+  type Tab = 'charging' | 'places' | 'bill' | 'general';
+  const TABS: [Tab, Phrase, IconName][] = [['charging', 'Auto charging', 'bolt'], ['places', 'Places', 'place'], ['bill', 'Electricity bill', 'bill'], ['general', 'General', 'settings']];
+  const GROUPS: { tab: Tab; title: Phrase; hint: Phrase; icon: IconName; fields: Field[] }[] = [
+    { tab: 'charging', title: 'Current limits', hint: 'How low and high Auto may set the car', icon: 'bolt', fields: [
       { key: 'minAmpsWeekday', label: 'Minimum, Mon–Fri', unit: 'A', min: 5, max: 32 },
       { key: 'minAmpsWeekend', label: 'Minimum, Sat–Sun', unit: 'A', min: 5, max: 32 },
       { key: 'maxAmps', label: 'Maximum, Wall Connector', unit: 'A', min: 5, max: 32 },
       { key: 'maxAmpsMobile', label: 'Maximum, Mobile Charger', unit: 'A', min: 5, max: 32 },
     ] },
-    { title: 'Active hours', hint: 'Auto adjusts only between these hours', icon: 'clock', fields: [
+    { tab: 'charging', title: 'Active hours', hint: 'Auto adjusts only between these hours', icon: 'clock', fields: [
       { key: 'chargeHourStart', label: 'Start', unit: ':00', min: 0, max: 23 },
       { key: 'chargeHourEnd', label: 'Stop', unit: ':00', min: 1, max: 24 },
     ] },
-    { title: 'When to adjust', hint: 'Compared with the average reading', icon: 'solar', fields: [
+    { tab: 'charging', title: 'When to adjust', hint: 'Compared with the average reading', icon: 'solar', fields: [
       { key: 'importThreshold', label: 'Lower when import is above', unit: 'W', min: 0, max: 20000, wide: true, arrow: 'down' },
       { key: 'zeroThreshold', label: 'Raise when import is below', unit: 'W', min: 0, max: 20000, wide: true, arrow: 'up' },
       { key: 'batteryChargeThreshold', label: 'Or battery charge minus import above', unit: 'W', min: 100, max: 20000, wide: true, arrow: 'up' },
     ] },
-    { title: 'Pace and quota', hint: 'Slower changes use fewer Tesla Fleet API commands', icon: 'settings', fields: [
+    { tab: 'charging', title: 'Pace and quota', hint: 'Slower changes use fewer Tesla Fleet API commands', icon: 'settings', fields: [
       { key: 'adjustDelay', label: 'Time between adjustments', unit: 'sec', min: 10, max: 3600 },
       { key: 'gridAvgSamples', label: 'Readings to average', unit: 'readings', min: 1, max: 1000 },
       { key: 'maxDailyCommands', label: 'Maximum commands', unit: '/ day', min: 10, max: 5000, wide: true },
     ] },
-    { title: 'Notifications', hint: 'One Telegram message per drop; 0 turns it off', icon: 'battery', fields: [
+    { tab: 'general', title: 'Notifications', hint: 'One Telegram message per drop; 0 turns it off', icon: 'battery', fields: [
       { key: 'lowBatteryAlert', label: 'Alert when the home battery drops to', unit: '%', min: 0, max: 90, wide: true },
     ] },
-    { title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
+    { tab: 'general', title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
       { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
     ] },
-    { title: 'Electricity bill', hint: 'Rates before VAT, the same for PEA and MEA homes; changes count from the running bill', icon: 'bill', fields: [
+    { tab: 'bill', title: 'Electricity bill', hint: 'Rates before VAT, the same for PEA and MEA homes; changes count from the running bill', icon: 'bill', fields: [
       { key: 'touPeakRate', label: 'On-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'touOffPeakRate', label: 'Off-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'tierLimit1', label: 'Tier 1 up to', unit: 'units', min: 1, max: 100000, tariff: 'tiered' },
@@ -79,6 +82,39 @@
     if (next.offPeakDays !== settings.offPeakDays) patch.offPeakDays = next.offPeakDays;
     return patch as Partial<Settings>;
   });
+  // Without a saved place, Auto waits for one.
+  // svelte-ignore state_referenced_locally
+  let tab = $state<Tab>(places.list.length ? 'charging' : 'places');
+  let formElement: HTMLFormElement;
+  const changedTabs = $derived(new Set<Tab>([
+    ...GROUPS.filter((group) => group.fields.some(({ key }) => key in changes)).map((group) => group.tab),
+    ...('tariffMode' in changes || 'offPeakDays' in changes ? ['bill' as const] : []),
+    ...(placesChanged ? ['places' as const] : []),
+  ]));
+  const openTab = (next: Tab) => {
+    tab = next;
+    formElement.closest('dialog')?.scrollTo(0, 0);
+  };
+  const onTabKey = (event: KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (TABS.findIndex(([id]) => id === tab) + step + TABS.length) % TABS.length;
+    openTab(TABS[next][0]);
+    formElement.querySelectorAll<HTMLElement>('[role=tab]')[next].focus();
+  };
+  // The browser cannot point at a wrong value in a hidden tab, and would refuse to save without a word.
+  let showingError = false;
+  const onInvalid = async (event: Event) => {
+    const panel = (event.target as HTMLElement).closest<HTMLElement>('[role=tabpanel]');
+    if (showingError || !panel?.hidden) return;
+    event.preventDefault();
+    showingError = true;
+    openTab(panel.dataset.tab as Tab);
+    await tick();
+    (event.target as HTMLInputElement).reportValidity();
+    showingError = false;
+  };
   const changeCount = $derived(Object.keys(changes).length + (placesChanged ? 1 : 0));
 
   let fetchedFt: FtRate | null = null;
@@ -133,13 +169,15 @@
   };
 </script>
 
-<form onsubmit={submit}>
-  <div class="groups">
-    <fieldset>
-      <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
-      <PlacesEditor bind:rows {car} changed={placesChanged} />
-    </fieldset>
-    {#each GROUPS as group}
+{#snippet panel(id: Tab)}
+  <div class={['groups', { columns: id === 'charging' || id === 'general' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
+    {#if id === 'places'}
+      <fieldset>
+        <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
+        <PlacesEditor bind:rows {car} changed={placesChanged} />
+      </fieldset>
+    {/if}
+    {#each GROUPS.filter((group) => group.tab === id) as group (group.title)}
       <fieldset>
         <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
         <div class="fields">
@@ -167,6 +205,20 @@
       </fieldset>
     {/each}
   </div>
+{/snippet}
+
+<form bind:this={formElement} onsubmit={submit} oninvalidcapture={onInvalid}>
+  <div class="tabs" role="tablist" tabindex="-1" aria-label={t('Settings')} onkeydown={onTabKey}>
+    {#each TABS as [id, label, icon] (id)}
+      <button type="button" role="tab" id="tab-{id}" aria-selected={tab === id} aria-controls="panel-{id}" tabindex={tab === id ? 0 : -1} onclick={() => openTab(id)}>
+        <Icon name={icon} size={17} /><span>{t(label)}</span>{#if changedTabs.has(id)}<i title={t('Unsaved changes')}></i>{/if}
+      </button>
+    {/each}
+  </div>
+  <!-- All tabs stay in the page, so that one Save covers and checks them all. -->
+  {#each TABS as [id] (id)}
+    {@render panel(id)}
+  {/each}
   <div class="actions">
     <p class={message?.bad ? 'error' : 'muted'} role="status">{changeCount ? t('Unsaved changes: {count}', { count: changeCount }) : ''} {message && (message.bad || !changeCount) ? message.text : ''}</p>
     <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); rows = toRows(places); message = null; }}>{t('Cancel')}</button>
@@ -175,7 +227,19 @@
 </form>
 
 <style>
-  form, .groups { display: grid; gap: .9rem; }
+  form { flex: 1; display: flex; flex-direction: column; gap: .9rem; }
+  .groups:not([hidden]) { display: grid; gap: .9rem; }
+  .tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: .25rem; margin: 0 -1.25rem; padding: 0 1.25rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .tabs button { position: relative; display: flex; align-items: center; gap: .45rem; margin-bottom: -1px; padding: .6rem .9rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: .95rem; white-space: nowrap; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button:focus-visible { outline-offset: -3px; border-radius: 8px; }
+  .tabs [aria-selected='true'] { border-bottom-color: var(--g-orange); color: var(--text); font-weight: 600; }
+  .tabs i { width: 7px; height: 7px; border-radius: 50%; background: var(--g-orange); }
+  @media (max-width: 480px) {
+    .tabs { gap: 0; }
+    .tabs button { flex: 1; flex-direction: column; gap: .1rem; padding: .45rem .2rem; font-size: .8rem; }
+    .tabs i { position: absolute; top: .4rem; left: calc(50% + .9rem); }
+  }
   fieldset { display: grid; gap: .9rem; margin: 0; padding: 1rem; min-width: 0; background: #262626; border: 1px solid var(--line); border-radius: 16px; }
   /* Floated so that the browser lays the legend out inside the card instead of on its border. */
   legend { float: left; display: flex; align-items: center; gap: .7rem; width: 100%; padding: 0; font-weight: 650; line-height: 1.3; }
@@ -204,11 +268,11 @@
   input { flex: 1; min-width: 0; width: 100%; padding: .5rem 0; background: none; border: 0; outline: 0; font-size: 1.1rem; font-weight: 600; appearance: textfield; }
   input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
   .unit { flex: none; padding-left: .4rem; font-size: .85rem; color: var(--muted); }
-  .actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: .6rem; margin: 0 -1.25rem; padding: .8rem 1.25rem; background: var(--panel); border-top: 1px solid var(--line); }
+  .actions { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; gap: .6rem; margin-inline: -1.25rem; padding: .8rem 1.25rem; background: var(--panel); border-top: 1px solid var(--line); }
   .actions p { flex: 1; font-size: .88rem; }
-  /* Two columns, filled top to bottom, so that everything fits a laptop without scrolling. */
+  /* Two columns, filled top to bottom. */
   @media (min-width: 860px) {
-    .groups { display: block; columns: 2; column-gap: .9rem; }
-    fieldset { break-inside: avoid; margin-bottom: .9rem; }
+    .columns:not([hidden]) { display: block; columns: 2; column-gap: .9rem; }
+    .columns fieldset { break-inside: avoid; margin-bottom: .9rem; }
   }
 </style>

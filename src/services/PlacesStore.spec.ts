@@ -12,8 +12,8 @@ const CHIANG_MAI = { name: 'Office', lat: 18.7883, lng: 98.9853 };
 test('there is no place before the first save, and saved places survive a restart', () => {
   const file = tempFile();
   const store = new PlacesStore(file);
-  assert.deepEqual(store.get(), { list: [], active: 0, solar: 0 });
-  const places = { list: [BANGKOK, CHIANG_MAI], active: 1, solar: 0 };
+  assert.deepEqual(store.get(), { list: [], active: 0, solar: 0, radiusM: 200, whileParked: false });
+  const places = { list: [BANGKOK, CHIANG_MAI], active: 1, solar: 0, radiusM: 500, whileParked: true };
   store.save(places);
   assert.deepEqual(store.get(), places);
   assert.deepEqual(new PlacesStore(file).get(), places);
@@ -21,7 +21,7 @@ test('there is no place before the first save, and saved places survive a restar
 
 test('invalid places are refused and the saved ones stay', () => {
   const store = new PlacesStore(tempFile());
-  const good = { list: [BANGKOK], active: 0, solar: 0 };
+  const good = { list: [BANGKOK], active: 0, solar: 0, radiusM: 200, whileParked: false };
   store.save(good);
   for (const bad of [
     null, [], { list: [], active: 0, solar: 0 },
@@ -34,7 +34,9 @@ test('invalid places are refused and the saved ones stay', () => {
 });
 
 test('only the known fields are kept, and names are trimmed', () => {
-  assert.deepEqual(validatePlaces({ list: [{ ...BANGKOK, name: ' Home ', extra: 1 }], active: 0, solar: 0, more: 2 }), { list: [BANGKOK], active: 0, solar: 0 });
+  assert.deepEqual(validatePlaces({ list: [{ ...BANGKOK, name: ' Home ', extra: 1 }], active: 0, solar: 0, more: 2 }), { list: [BANGKOK], active: 0, solar: 0, radiusM: 200, whileParked: false });
+  assert.throws(() => validatePlaces({ list: [BANGKOK], active: 0, solar: 0, whileParked: 1 }));
+  for (const radiusM of [0, 19, 2001, 50.5, '200', null]) assert.throws(() => validatePlaces({ list: [BANGKOK], active: 0, solar: 0, radiusM }), Error, String(radiusM));
 });
 
 test('an unreadable file is not overwritten', () => {

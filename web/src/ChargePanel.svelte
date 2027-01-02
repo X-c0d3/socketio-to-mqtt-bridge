@@ -165,13 +165,6 @@
   .send output { flex: none; min-width: 3.6rem; text-align: right; font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
   .send small { font-size: .6em; font-weight: 500; color: var(--muted); margin-left: .15em; }
   .again { justify-self: center; }
-  .switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: left; }
-  .switch strong { display: block; font-weight: 600; font-size: .95rem; }
-  .switch small { color: var(--muted); font-size: .84rem; }
-  .switch i { flex: none; width: 2.6rem; height: 1.5rem; border-radius: 999px; background: var(--raised); border: 1px solid var(--muted); position: relative; transition: background .18s; }
-  .switch i::after { content: ''; position: absolute; top: 50%; left: .2rem; width: 1rem; height: 1rem; border-radius: 50%; background: var(--text); transform: translateY(-50%); transition: left .18s; }
-  .switch[aria-checked='true'] i { background: var(--g-green); border-color: var(--g-green); }
-  .switch[aria-checked='true'] i::after { left: 1.3rem; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
   .quota { display: grid; gap: .3rem; font-size: .88rem; text-align: right; }
   .quota p { margin: 0; }

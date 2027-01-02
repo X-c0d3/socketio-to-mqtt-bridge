@@ -78,15 +78,16 @@ from the requested images which area is shown.
 
 Below the map, the card names the road, a nearby place and the area. For this the bridge sends
 the car's position to OpenStreetMap's free Nominatim service, but only while the page is open and
-the car is at none of your saved places (outside `HOME_RADIUS_KM` of each), and at most every 200 m
+the car is at none of your saved places (farther than the radius in the settings from each), and at most every 200 m
 and 15 seconds. At a saved place, or before you add one, no position is sent.
 
 **Places (first-time setup):** add your home under Settings > Places, by its coordinates or with "Add the car's position"
 while the car is there. You can save up to 20 places, such as an office or a second home, and choose the one from which the
-distance to the car is measured; `distanceFromHomeKm` in the MQTT payload follows that choice. The sun marks the home with
+distance to the car is measured; `distanceFromHomeKm` in the MQTT payload follows that choice. The distance is shown while the
+car drives; with "Distance while parked" on (default off) also while it is parked, measured once until the car moves. The sun marks the home with
 the solar panels: Auto adjusts charging only there, whichever place is chosen. Without any place, no distance is measured
-and Auto leaves charging alone. The places are kept in `data/places.json`; `HOME_LOCATION` is no longer read from the
-environment.
+and Auto leaves charging alone. The car counts as being at a place within 200 m, which you can change there (20 to 2000 m).
+The places are kept in `data/places.json`; `HOME_LOCATION` and `HOME_RADIUS_KM` are no longer read from the environment.
 
 For UI development, run the bridge and `npm run dev:web` side by side.
 

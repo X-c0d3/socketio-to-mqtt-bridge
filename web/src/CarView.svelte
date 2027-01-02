@@ -8,7 +8,7 @@
   import { power } from './energy';
   import { locale, t } from './i18n.svelte';
   import { MDI } from './mdi';
-  import { placeName } from './places';
+  import { distanceText, placeName } from './places';
 
   let { car, charger, stale }: { car: Status['car']; charger: Status['charger']; stale: boolean } = $props();
 
@@ -35,13 +35,7 @@
   // The Wall Connector knows more than TeslaMate, but only about a car that charges from it.
   const atWall = $derived(charging && charger?.charging ? charger : null);
   const driving = $derived((car?.speedKmh ?? 0) > 0);
-  // By user decision only while the car moves, which is also the only time the bridge measures it. Less is GPS noise.
-  const NEAR_HOME_KM = 0.003;
-  const distance = $derived.by(() => {
-    const km = car?.distanceFromHomeKm ?? null;
-    if (km === null || km < NEAR_HOME_KM || !driving) return '';
-    return km < 1 ? `${Math.round(km * 1000)} m` : `${fixed(km)} km`;
-  });
+  const distance = $derived(distanceText(car, bridge.status?.places.whileParked ?? false));
   const directions = $derived(car && car.lat !== null && car.lng !== null ? `https://www.google.com/maps/dir/?api=1&destination=${car.lat},${car.lng}` : undefined);
   const chargePower = $derived(atWall ? `${power(((atWall.amps ?? 0) * (atWall.volts ?? 230)) / 1000).join(' ')} / ${fixed(atWall.amps, 0)} A` : car?.chargerPower || '');
   const charged = $derived(atWall?.sessionWh ? `${fixed(atWall.sessionWh / 1000, 2)} kWh` : car?.charged || '');
@@ -66,7 +60,7 @@
       <p class={['status', { bad: message?.bad }]} role="status">{@render icon(MDI.bolt)}<span>{message?.text ?? (car?.status || t('No data'))}</span></p>
       <p>{t('Mileage')}: {car && car.mileageKm > 0 ? car.mileageKm.toLocaleString('en-US') : '–'} km</p>
       <p>{t('Range')}: {fixed(car?.rangeKm, 0)} km</p>
-      {#if distance}<p><a href={directions} target="_blank" rel="noreferrer" title={t('Directions to the car')}>{t('From {place}', { place: placeName(car?.distanceFrom ?? '') })}: {distance}</a></p>{/if}
+      {#if distance}<p><a href={directions} target="_blank" rel="noreferrer" title={`${t('From {place}', { place: placeName(car?.distanceFrom ?? '') })} · ${t('Directions to the car')}`}>{t('Distance')}: {distance}</a></p>{/if}
       {#if driving && car?.road}<p class="road" title={car.road}>{car.road}</p>{/if}
       {#if charging && charged}<p>{t('Charged')}: <b class="blue">{charged}</b></p>{/if}
     </div>

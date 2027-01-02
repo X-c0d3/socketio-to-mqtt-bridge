@@ -1,5 +1,4 @@
 import path from 'path';
-import { AppConfig } from '../constants/Constants';
 import { SavedPlace } from '../types/Places';
 import { TeslaMateResponse } from '../types/TeslaMateResponse';
 import { getDistanceKm } from '../util/Helper';
@@ -9,7 +8,7 @@ export const placesStore = new PlacesStore(path.join(process.cwd(), 'data', 'pla
 
 type Car = Pick<TeslaMateResponse, 'lat' | 'lng'>;
 const isNear = (car: Car, place: SavedPlace): boolean =>
-  getDistanceKm({ lat: car.lat!, lon: car.lng! }, { lat: place.lat, lon: place.lng }) < AppConfig.HOME_RADIUS_KM;
+  getDistanceKm({ lat: car.lat!, lon: car.lng! }, { lat: place.lat, lon: place.lng }) * 1000 < placesStore.get().radiusM;
 
 // The place from which the distance is measured.
 export const getActivePlace = (): SavedPlace | null => {
@@ -21,7 +20,7 @@ export const getActivePlace = (): SavedPlace | null => {
 // because the position or every place is missing.
 export const findPlace = (car: Car): string | null => {
   const { list } = placesStore.get();
-  if (!car.lat || !car.lng || !list.length || !Number.isFinite(AppConfig.HOME_RADIUS_KM)) return null;
+  if (!car.lat || !car.lng || !list.length) return null;
   return list.find((place) => isNear(car, place))?.name ?? '';
 };
 
