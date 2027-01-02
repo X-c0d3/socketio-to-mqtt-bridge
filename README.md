@@ -44,6 +44,7 @@ inverter's lifetime counters and the rates in the settings (TOU or tiered; tiers
 billing period, so its later days can cost more per unit), not the utility's bill. Daily totals are kept in
 `data/energy.json`, written every 10 minutes. They survive restarts, and use while the bridge was
 off is added when it is back, spread evenly over that time. Counting starts with the first run of this version.
+The battery's charge and discharge of the day are added up from its power, so what it does while the bridge is off is missing.
 "This bill" estimates the grid cost of the whole running period: days without complete data get the average use of the
 last 14 complete days, so it appears after the first full day.
 

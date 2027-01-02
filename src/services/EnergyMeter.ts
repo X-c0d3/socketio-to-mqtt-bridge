@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { bangkokDate } from './ElectricityBill';
-import { DayEnergy, EnergyReport, MeterReading } from '../types/Energy';
+import { BatteryDay, DayEnergy, EnergyReport, MeterReading } from '../types/Energy';
 import { describeError } from '../util/SafeError';
 
 const HOUR_MS = 3600000;
 const SAVE_INTERVAL_MS = 10 * 60000; // the file may be on an SD card
 const ODD_READING_MS = 10 * 60000;
+const BATTERY_GAP_MS = 5 * 60000; // the power in a longer gap is unknown
 const MAX_KW = 30; // more than the house and the 10kW inverter can reach
 const REPORT_DAYS = 200; // enough for six months
 const COUNTERS = ['imported', 'exported', 'produced'] as const;
@@ -17,6 +18,7 @@ interface Stored {
   since: number;
   last: MeterReading & { at: number };
   days: Record<string, DayValues>;
+  battery?: BatteryDay;
 }
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -48,6 +50,8 @@ const parseStored = (text: string): Stored => {
     && typeof data.days === 'object' && data.days !== null
     && Object.entries(data.days).every(([date, values]) => /^\d{4}-\d\d-\d\d$/.test(date) && Array.isArray(values) && values.length === 4 && values.every(isNumber));
   if (!valid) throw new Error('unexpected content');
+  const { battery } = data;
+  if (battery && !(typeof battery.date === 'string' && isNumber(battery.charged) && isNumber(battery.discharged))) delete data.battery;
   return data;
 };
 
@@ -60,6 +64,7 @@ export class EnergyMeter {
   private savedAt = 0;
   private saveFailed = false;
   private oddSince: number | null = null;
+  private batteryReading: { watts: number; at: number } | null = null;
 
   constructor(private readonly filePath: string) {}
 
@@ -100,14 +105,29 @@ export class EnergyMeter {
     if (at - this.savedAt >= SAVE_INTERVAL_MS) this.save(at);
   }
 
+  // The battery has no energy counter, so its power (positive when charging) is added up over time. What it
+  // does while the bridge is off is missing. Saved together with the counters.
+  addBattery(watts: number | null, at: number): void {
+    this.load();
+    const last = this.batteryReading;
+    if (watts === null || !this.data || (last && at <= last.at)) return;
+    this.batteryReading = { watts, at };
+    const date = bangkokDate(at);
+    if (this.data.battery?.date !== date) this.data.battery = { date, charged: 0, discharged: 0 };
+    if (!last || at - last.at > BATTERY_GAP_MS) return;
+    const kwh = (from: number, to: number) => ((Math.max(0, from) + Math.max(0, to)) / 2 / 1000) * ((at - last.at) / HOUR_MS);
+    this.data.battery.charged += kwh(last.watts, watts);
+    this.data.battery.discharged += kwh(-last.watts, -watts);
+  }
+
   report(): EnergyReport {
     this.load();
-    if (!this.data) return { since: null, days: [] };
+    if (!this.data) return { since: null, days: [], battery: null };
     const days = Object.entries(this.data.days)
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .slice(-REPORT_DAYS)
       .map(([date, [gridPeak, gridRest, loadPeak, loadRest]]): DayEnergy => ({ date, gridPeak, gridRest, loadPeak, loadRest }));
-    return { since: this.data.since, days };
+    return { since: this.data.since, days, battery: this.data.battery ?? null };
   }
 
   save(at: number = Date.now()): void {

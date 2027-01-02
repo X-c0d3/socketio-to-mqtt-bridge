@@ -45,6 +45,27 @@ test('a wrong reading is ignored, a replaced meter continues from its own values
   near(meter.report().days[0].loadPeak, 0.9);
 });
 
+test('battery power is added up per day, without gaps, and survives a restart', () => {
+  const file = newFile();
+  const meter = new EnergyMeter(file);
+  meter.addBattery(1000, at('2027-01-04T09:59')); // nothing to keep it in yet
+  meter.add(reading(1000, 5000), at('2027-01-04T10:00'));
+  for (let minute = 0; minute <= 30; minute++) meter.addBattery(2000, at('2027-01-04T10:00') + minute * 60000);
+  near(meter.report().battery!.charged, 1, 0.02);
+  meter.addBattery(-600, at('2027-01-04T11:30')); // an hour without readings counts as nothing
+  meter.addBattery(-600, at('2027-01-04T11:35'));
+  meter.addBattery(null, at('2027-01-04T11:36'));
+  near(meter.report().battery!.discharged, 0.05);
+  meter.save();
+  const after = new EnergyMeter(file);
+  after.addBattery(-600, at('2027-01-04T11:40'));
+  after.addBattery(-600, at('2027-01-04T11:45'));
+  near(after.report().battery!.discharged, 0.1);
+  near(after.report().battery!.charged, 1, 0.02);
+  after.addBattery(0, at('2027-01-05T08:00'));
+  assert.deepEqual(after.report().battery, { date: '2027-01-05', charged: 0, discharged: 0 });
+});
+
 test('missing or zero counters are not readings', () => {
   assert.equal(readMeter(undefined), null);
   assert.equal(readMeter({ gridImportEnergy: 0, gridExportEnergy: 0, accumulatedEnergy: 0 }), null);

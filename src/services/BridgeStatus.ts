@@ -96,6 +96,8 @@ export const recordBattery = (data: any): void => {
     device,
     at: Date.now(),
   };
+  const { powerW, isDischarging, at } = battery;
+  energyMeter.addBattery(powerW === null ? null : isDischarging ? -Math.abs(powerW) : deviceState.isCharging ? Math.abs(powerW) : 0, at);
 };
 export const recordMaxSky = (values: MaxSkyValues): void => {
   maxSky = { values, at: Date.now() };

@@ -8,9 +8,17 @@ export interface DayEnergy {
   loadRest: number;
 }
 
+// kWh into and out of the battery on one Bangkok day.
+export interface BatteryDay {
+  date: string;
+  charged: number;
+  discharged: number;
+}
+
 export interface EnergyReport {
   since: number | null; // start of counting
   days: DayEnergy[]; // oldest first
+  battery: BatteryDay | null; // the last day with readings
 }
 
 // Lifetime counters of the inverter and its meter, in kWh.

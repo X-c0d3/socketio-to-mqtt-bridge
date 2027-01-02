@@ -188,11 +188,14 @@ const stopDeviceWatch = startDeviceWatch();
 const stopTokenRenewal = startTokenRenewal();
 
 // Graceful shutdown
-process.on('SIGINT', () => {
+// Docker stops the container with SIGTERM.
+const shutDown = (): void => {
   stopDeviceWatch();
   stopTokenRenewal();
   energyMeter.save();
   mqttClient.end();
   socket.disconnect();
   process.exit(0);
-});
+};
+process.on('SIGINT', shutDown);
+process.on('SIGTERM', shutDown);
