@@ -10,10 +10,12 @@ import { validatePlaces } from '../services/PlacesStore';
 import { SettingsStore } from '../services/SettingsStore';
 import { FtRate } from '../types/FtRate';
 import { LogBuffer, redactSecrets } from '../util/LogBuffer';
+import { hashPassword } from '../util/PasswordHash';
 import { Auth } from './Auth';
 import { createWebServer } from './Server';
 
 const PASSWORD = 'correct-horse';
+const HASH = hashPassword(PASSWORD);
 
 const setup = async (password: string | undefined = PASSWORD) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'));
@@ -25,16 +27,19 @@ const setup = async (password: string | undefined = PASSWORD) => {
     adjustDelay: 40000, gridAvgSamples: 10, maxDailyCommands: 330, publishInterval: 3000, lowBatteryAlert: 25,
     tariffMode: 'tou' as const, tierLimit1: 200, tierLimit2: 400, tierRate1: 3, tierRate2: 4.1584, tierRate3: 4.3583, touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01',
   });
+  if (password) settings.saveConnections({ webPasswordHash: hashPassword(password) });
   const logs = new LogBuffer();
-  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null, ftRate: null as FtRate | null, changes: [] as unknown[] };
+  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null, ftRate: null as FtRate | null, changes: [] as unknown[], changedConnections: [] as string[] };
   const app = await createWebServer({
-    password: password || undefined, staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
+    staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
     getStatus: () => ({ settings: settings.get() }),
     getHistory: () => [],
     getEnergy: () => ({ since: null, days: [] }),
     getFtRate: async () => state.ftRate,
     onSettingsChanged: (before, after, ftFrom) => { state.changes.push([before.ftRate, after.ftRate, ftFrom]); },
     onPlacesChanged: validatePlaces,
+    onConnectionsChanged: (changed) => { state.changedConnections.push(...changed); },
+    testConnection: async (test, values) => ({ ok: true, message: `${test} ${values.mqttPassword}` }),
     onChargeRequest: () => { state.chargeRequests++; },
     onCarCommand: async (command) => { state.commands.push(command); return state.commandError; },
   });
@@ -139,7 +144,7 @@ test('settings are validated and charge requests re-arm the controller', async (
 
 test('login locks after repeated failures and sessions end on logout', async () => {
   let now = 0;
-  const auth = new Auth(PASSWORD, () => now);
+  const auth = new Auth(() => HASH, () => now);
   for (let i = 0; i < 5; i++) assert.deepEqual(auth.login('nope', 'a'), { error: 'wrong' });
   assert.deepEqual(auth.login(PASSWORD, 'a'), { error: 'locked' });
   assert.ok('token' in auth.login(PASSWORD, 'b'));
@@ -205,4 +210,45 @@ test('log buffer is bounded and redacts secrets', () => {
   logs.add('info', ['\x1b[2mdim\x1b[0m']);
   assert.equal(logs.since(0)[999].text, 'dim');
   assert.equal(redactSecrets('Bearer abc.def bot12:xy-z eyJab.cd.ef'), 'Bearer [REDACTED] bot[REDACTED] [REDACTED]');
+});
+
+test('connections work without a password, and secrets never come back or reach the logs', async () => {
+  const { app, settings, state } = await setup('');
+  const headers = { host: 'localhost' };
+  assert.equal((await app.inject({ url: '/api/connections', headers })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/connections', headers: { host: 'example.org' } })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/password', headers, payload: { password: 'short' } })).statusCode, 400);
+
+  const first = await app.inject({ method: 'POST', url: '/api/password', headers, payload: { password: PASSWORD } });
+  assert.equal(first.statusCode, 200);
+  const cookies = { [first.cookies[0].name]: first.cookies[0].value };
+  assert.equal((await app.inject({ url: '/api/connections', headers })).statusCode, 401);
+
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => { lines.push(args.join(' ')); };
+  const saved = await app.inject({ method: 'PATCH', url: '/api/connections', headers, cookies, payload: { mqttUsername: 'ha', mqttPassword: 'hidden-value' } });
+  console.log = original;
+  assert.equal(saved.statusCode, 200);
+  assert.deepEqual(saved.json().secretsSet, ['mqttPassword']);
+  assert.ok(![saved.body, ...lines].join().includes('hidden-value'));
+  assert.deepEqual(state.changedConnections, ['mqttUsername', 'mqttPassword']);
+  assert.ok(settings.getConnections()?.webPasswordHash);
+
+  // A test uses the saved secret together with the unsaved changes.
+  const tried = await app.inject({ method: 'POST', url: '/api/connections/test', headers, cookies, payload: { test: 'mqtt', values: { mqttUsername: 'other' } } });
+  assert.equal(tried.json().message, 'mqtt hidden-value');
+  assert.equal(settings.getConnections()?.mqttUsername, 'ha');
+
+  const change = (current: string) => app.inject({ method: 'POST', url: '/api/password', headers, cookies, payload: { password: 'another-horse', current } });
+  assert.equal((await change('wrong')).statusCode, 403);
+  assert.equal((await change(PASSWORD)).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/connections', headers, cookies })).statusCode, 401, 'old sessions end');
+
+  const again = (await app.inject({ method: 'POST', url: '/api/login', headers, payload: { password: 'another-horse' } })).cookies[0];
+  const remove = (current: string) => app.inject({ method: 'POST', url: '/api/password', headers, cookies: { [again.name]: again.value }, payload: { password: '', current } });
+  assert.equal((await remove('wrong')).statusCode, 403);
+  assert.equal((await remove('another-horse')).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/connections', headers })).statusCode, 200, 'no login any more');
+  assert.equal(settings.getConnections()?.mqttPassword, 'hidden-value');
 });

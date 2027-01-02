@@ -257,6 +257,7 @@ const parseTeslaMateHtml = (dom: any): TeslaMateResponse => {
 };
 
 const getTeslaMateInfo = async (): Promise<TeslaMateResponse | null> => {
+  if (!AppConfig.TESLAMATE_URL) return null;
   try {
     const res = await axios.get(`${AppConfig.TESLAMATE_URL}`, {
       timeout: 5000,

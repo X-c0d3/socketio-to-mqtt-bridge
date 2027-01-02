@@ -1,3 +1,4 @@
+import { AppConfig } from '../constants/Constants';
 import { isInTimeWindow } from '../util/Helper';
 import { describeError } from '../util/SafeError';
 import { sendTelegramNotify } from '../util/TelegramNotify';
@@ -25,8 +26,8 @@ const check = async (): Promise<void> => {
   const paused = !socketConnected;
 
   void checkSilence([
-    { name: 'Socket.IO server', seen: socketConnected ? now : null, expected: true },
-    { name: 'MQTT broker', seen: mqttConnected ? now : null, expected: true },
+    { name: 'Socket.IO server', seen: socketConnected ? now : null, expected: !!AppConfig.SOCKET_IO_URL },
+    { name: 'MQTT broker', seen: mqttConnected ? now : null, expected: !!AppConfig.MQTT_BROKER },
     { name: 'Huawei', seen: inverter?.at ?? null, paused },
     { name: 'LVTOPSUN', seen: battery?.at ?? null, paused },
     { name: 'OffGrid', seen: powerBackup?.at ?? null, paused },

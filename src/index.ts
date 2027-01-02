@@ -7,7 +7,7 @@
 import './util/CaptureConsole';
 import net from 'net';
 import io from 'socket.io-client';
-import mqtt from 'mqtt';
+import mqtt, { MqttClient } from 'mqtt';
 import { AppConfig } from './constants/Constants';
 import { carOpenings, publishStatus, recordBattery, recordInverter, recordMaxSky, recordPowerBackup, setMqttConnected, setSocketConnected } from './services/BridgeStatus';
 import { createChargeCompleteNotifier } from './services/ChargeCompleteNotifier';
@@ -16,6 +16,7 @@ import { startDeviceWatch } from './services/DeviceWatch';
 import { energyMeter } from './services/EnergyMeter';
 import { createLowBatteryNotifier } from './services/LowBatteryNotifier';
 import { parseMaxSky } from './services/MaxSky';
+import { ConnectionKey } from './types/Connections';
 import { isAtHome } from './services/Places';
 import { settingsStore } from './services/Settings';
 import { startTokenRenewal } from './services/TeslaFleetApi';
@@ -33,7 +34,7 @@ const HUAWEI_DEVICE_KEY = 'Huawei_SUN2000_10K_LC0';
 const BATTERY_DEVICE_KEY = 'LVTOPSUN_BATTERY';
 const POWER_BACKUP_DEVICE_KEY = 'PowerBackup'; // off-grid backup; shown in the web UI only
 // The MaxSky solar charger reaches the broker without this bridge; it is only read, for the web UI.
-const MAXSKY_TOPIC = `${AppConfig.MQTT_TOPIC_BASE}/SOLAR_OF_THINGS/state`;
+const maxSkyTopic = () => `${AppConfig.MQTT_TOPIC_BASE}/SOLAR_OF_THINGS/state`;
 // Tesla services may delay an inverter publish by at most this long per step.
 const TESLA_WAIT_MS = 2500;
 const CONTROL_WAIT_MS = 1000;
@@ -47,68 +48,103 @@ let batteryDischargePower = 0;
 let batteryChargePower = 0;
 let batteryUpdatedAt = 0;
 
-// MQTT Client
-const mqttClient = mqtt.connect(AppConfig.MQTT_BROKER || '', {
-  username: AppConfig.MQTT_USERNAME || undefined,
-  password: AppConfig.MQTT_PASSWORD || undefined,
-  clientId: 'socketio_mqtt_bridge_' + Math.random().toString(16).substr(2, 8),
-  reconnectPeriod: 5000,
-});
+let mqttClient: MqttClient | null = null;
+let socket: ReturnType<typeof io> | null = null;
 
-mqttClient.on('connect', () => {
-  console.log('Connected to MQTT broker');
-  setMqttConnected(true);
-  mqttClient.subscribe(MAXSKY_TOPIC, (err) => {
-    if (err) console.warn('MaxSky subscription failed:', err.message);
-  });
-  mqttClient.subscribe(carOpenings.topics, (err) => {
-    if (err) console.warn('TeslaMate subscription failed:', err.message);
-  });
-});
-mqttClient.on('message', (topic, message, packet) => {
-  // Retained ones count here: TeslaMate sends these only on a change.
-  if (carOpenings.record(topic, message.toString())) {
-    publishStatus();
-    return;
-  }
-  // A retained message may be old; the next live one follows within seconds.
-  if (topic !== MAXSKY_TOPIC || packet.retain) return;
-  const values = parseMaxSky(message.toString());
-  if (values) recordMaxSky(values);
-});
-mqttClient.on('close', () => {
+// Also replaces a running connection after a change in the web UI. Late events of the old one are ignored.
+const connectMqtt = (): void => {
+  mqttClient?.end(true);
+  mqttClient = null;
   carOpenings.clear();
   setMqttConnected(false);
-});
-mqttClient.on('error', (err) => console.error('MQTT error:', err.message));
+  if (!AppConfig.MQTT_BROKER) return;
 
-// Socket.IO Client
-const socket = io(AppConfig.SOCKET_IO_URL || '', {
-  path: '/socket.io/',
-  transports: ['websocket', 'polling'],
-  reconnection: true,
-  reconnectionAttempts: Infinity,
-  reconnectionDelay: 1000,
-  timeout: 20000,
-});
+  const client = mqtt.connect(AppConfig.MQTT_BROKER, {
+    username: AppConfig.MQTT_USERNAME || undefined,
+    password: AppConfig.MQTT_PASSWORD || undefined,
+    clientId: 'socketio_mqtt_bridge_' + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 5000,
+  });
+  mqttClient = client;
 
-socket.on('connect', () => {
-  console.log('Connected to Socket.IO server');
-  setSocketConnected(true);
-});
-socket.on('disconnect', () => {
-  console.log('Disconnected from Socket.IO');
+  client.on('connect', () => {
+    if (client !== mqttClient) return;
+    console.log('Connected to MQTT broker');
+    setMqttConnected(true);
+    client.subscribe(maxSkyTopic(), (err) => {
+      if (err) console.warn('MaxSky subscription failed:', err.message);
+    });
+    client.subscribe(carOpenings.topics(), (err) => {
+      if (err) console.warn('TeslaMate subscription failed:', err.message);
+    });
+  });
+  client.on('message', (topic, message, packet) => {
+    if (client !== mqttClient) return;
+    // Retained ones count here: TeslaMate sends these only on a change.
+    if (carOpenings.record(topic, message.toString())) {
+      publishStatus();
+      return;
+    }
+    // A retained message may be old; the next live one follows within seconds.
+    if (topic !== maxSkyTopic() || packet.retain) return;
+    const values = parseMaxSky(message.toString());
+    if (values) recordMaxSky(values);
+  });
+  client.on('close', () => {
+    if (client !== mqttClient) return;
+    carOpenings.clear();
+    setMqttConnected(false);
+  });
+  client.on('error', (err) => console.error('MQTT error:', err.message));
+};
+
+const connectSocket = (): void => {
+  socket?.close();
+  socket = null;
   setSocketConnected(false);
-});
-socket.io.on('error', (err: any) => console.error('Engine.IO level error:', err));
-//socket.io.on('packetCreate', (packet: any) => console.log('Sent packet:', packet));
+  if (!AppConfig.SOCKET_IO_URL || !AppConfig.SOCKET_IO_EVENT) return;
 
-socket.on('connect_error', (err: any) => {
-  console.error('Connect error details:', err);
-  console.error('Message:', err.message);
-  if (err.description) console.error('Description:', err.description);
-  if (err.data) console.error('Data:', err.data);
-});
+  const client = io(AppConfig.SOCKET_IO_URL, {
+    path: '/socket.io/',
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    timeout: 20000,
+    forceNew: true, // otherwise a changed event name would reuse the closed connection
+  });
+  socket = client;
+
+  client.on('connect', () => {
+    if (client !== socket) return;
+    console.log('Connected to Socket.IO server');
+    setSocketConnected(true);
+  });
+  client.on('disconnect', () => {
+    if (client !== socket) return;
+    console.log('Disconnected from Socket.IO');
+    setSocketConnected(false);
+  });
+  client.io.on('error', (err: any) => console.error('Engine.IO level error:', err));
+  client.on('connect_error', (err: any) => {
+    console.error('Connect error details:', err);
+    console.error('Message:', err.message);
+    if (err.description) console.error('Description:', err.description);
+    if (err.data) console.error('Data:', err.data);
+  });
+  client.on(AppConfig.SOCKET_IO_EVENT, (data: any) => {
+    if (client !== socket) return;
+    handleTelemetry(data).catch((err: unknown) => console.error('Telemetry error:', describeError(err)));
+  });
+};
+
+const SOCKET_KEYS: ConnectionKey[] = ['socketUrl', 'socketEvent'];
+const MQTT_KEYS: ConnectionKey[] = ['mqttBroker', 'mqttUsername', 'mqttPassword', 'mqttTopicBase', 'teslaMateTopic'];
+// Everything else is read when it is used.
+const connectionsChanged = (changed: ConnectionKey[]): void => {
+  if (changed.some((key) => MQTT_KEYS.includes(key))) connectMqtt();
+  if (changed.some((key) => SOCKET_KEYS.includes(key))) connectSocket();
+};
 
 const updateBattery = (deviceState: any): void => {
   const { soc, energy, isCharging, isDischarging } = deviceState;
@@ -173,17 +209,16 @@ const handleTelemetry = async (data: any): Promise<void> => {
 
   publishStatus();
 
+  if (!mqttClient || !AppConfig.MQTT_TOPIC_BASE) return;
   const topic = `${AppConfig.MQTT_TOPIC_BASE}/${deviceKey}/state`;
   mqttClient.publish(topic, JSON.stringify(payload), { qos: 1, retain: true }, (err) => {
     if (err) console.error('Publish error:', err.message);
   });
 };
 
-socket.on(AppConfig.SOCKET_IO_EVENT || '', (data: any) => {
-  handleTelemetry(data).catch((err: unknown) => console.error('Telemetry error:', describeError(err)));
-});
-
-void startWebServer();
+connectMqtt();
+connectSocket();
+void startWebServer(connectionsChanged);
 const stopDeviceWatch = startDeviceWatch();
 const stopTokenRenewal = startTokenRenewal();
 
@@ -193,8 +228,8 @@ const shutDown = (): void => {
   stopDeviceWatch();
   stopTokenRenewal();
   energyMeter.save();
-  mqttClient.end();
-  socket.disconnect();
+  mqttClient?.end();
+  socket?.disconnect();
   process.exit(0);
 };
 process.on('SIGINT', shutDown);

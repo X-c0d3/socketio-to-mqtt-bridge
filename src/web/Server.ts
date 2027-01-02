@@ -3,14 +3,17 @@ import fs from 'fs';
 import { ServerResponse } from 'http';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
-import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
+import Fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { changeConnections, CONNECTION_KEYS, viewConnections, withDefaults } from '../services/Connections';
 import { SettingsStore } from '../services/SettingsStore';
 import { CAR_COMMANDS, CarCommand } from '../types/CarCommand';
+import { CONNECTION_TESTS, ConnectionKey, Connections, ConnectionTest, ConnectionTestResult } from '../types/Connections';
 import { Places } from '../types/Places';
 import { Settings } from '../types/Settings';
 import { LogBuffer, LogEntry } from '../util/LogBuffer';
 import { Auth } from './Auth';
 import { FtRate } from '../types/FtRate';
+import { hashPassword, MIN_PASSWORD_LENGTH } from '../util/PasswordHash';
 import { describeError } from '../util/SafeError';
 
 const COOKIE_NAME = 'mqtt_bridge_session';
@@ -19,7 +22,6 @@ const MAX_STREAM_BACKLOG_BYTES = 1024 * 1024;
 const HEARTBEAT_MS = 20000;
 
 export interface WebServerOptions {
-  password?: string; // without one, anyone on the network can use the UI
   staticDir: string;
   settings: SettingsStore;
   logs: LogBuffer;
@@ -30,6 +32,8 @@ export interface WebServerOptions {
   getFtRate: () => Promise<FtRate | null>; // from the utility's page; null when it cannot be read
   onSettingsChanged: (before: Settings, after: Settings, ftFrom: string | null) => void;
   onPlacesChanged: (places: unknown) => Places; // throws when they are invalid
+  onConnectionsChanged: (changed: ConnectionKey[]) => void;
+  testConnection: (test: ConnectionTest, values: Partial<Connections>) => Promise<ConnectionTestResult>; // tries them, saves nothing
   onChargeRequest: () => void;
   onCarCommand: (command: CarCommand) => Promise<string | null>; // an error, or null
 }
@@ -53,9 +57,9 @@ const isLocalHost = (host: string | undefined): boolean => {
 
 export const createWebServer = async (options: WebServerOptions): Promise<FastifyInstance> => {
   const { settings, logs, statusEvents } = options;
-  const auth = options.password ? new Auth(options.password) : null;
-  const getStatus = () => ({ ...options.getStatus(), loginRequired: !!auth });
-  const isAllowed = (token: string) => !auth || auth.isValid(token);
+  const auth = new Auth(() => settings.getConnections()?.webPasswordHash ?? '');
+  const getStatus = () => ({ ...options.getStatus(), loginRequired: auth.isEnabled() });
+  const isAllowed = (token: string) => !auth.isEnabled() || auth.isValid(token);
   const streams = new Map<ServerResponse, string>();
   const app = Fastify({ bodyLimit: 16 * 1024, forceCloseConnections: true });
   app.removeContentTypeParser('text/plain');
@@ -69,8 +73,8 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     });
-    if (!auth && !isLocalHost(request.headers.host)) {
-      return reply.code(403).send({ error: 'Open this page by IP address or local name, or set WEB_PASSWORD' });
+    if (!auth.isEnabled() && !isLocalHost(request.headers.host)) {
+      return reply.code(403).send({ error: 'Open this page by IP address or local name, or set a password in the settings' });
     }
     if (!request.url.startsWith('/api/')) return;
     reply.header('Cache-Control', 'no-store');
@@ -78,6 +82,11 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
       return reply.code(403).send({ error: 'Cross-origin request refused' });
     }
   });
+
+  // Not marked Secure: the page is served over plain HTTP on the local network.
+  const setSession = (reply: FastifyReply, token: string): void => {
+    void reply.setCookie(COOKIE_NAME, token, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 7 * 24 * 3600 });
+  };
 
   // Applied to the matched route, so unusual URL spellings cannot bypass it.
   const requireLogin = async (request: FastifyRequest, reply: any) => {
@@ -87,20 +96,76 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
   app.post<{ Body: { password: string } }>('/api/login', {
     schema: { body: { type: 'object', required: ['password'], properties: { password: { type: 'string', maxLength: 200 } } } },
   }, async (request, reply) => {
-    if (!auth) return { ok: true };
+    if (!auth.isEnabled()) return { ok: true };
     const result = auth.login(request.body.password, request.ip);
     if ('error' in result) {
       console.warn(`⚠️ Web login failed from ${request.ip}`);
       return reply.code(result.error === 'locked' ? 429 : 401).send({ error: result.error });
     }
-    // Not marked Secure: the page is served over plain HTTP on the local network.
-    reply.setCookie(COOKIE_NAME, result.token, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 7 * 24 * 3600 });
+    setSession(reply, result.token);
     return { ok: true };
+  });
+
+  // Sets the first password, or changes it with the present one. An empty one turns the login off.
+  app.post<{ Body: { password: string; current?: string } }>('/api/password', {
+    preHandler: requireLogin,
+    schema: { body: { type: 'object', required: ['password'], properties: { password: { type: 'string', maxLength: 200 }, current: { type: 'string', maxLength: 200 } } } },
+  }, async (request, reply) => {
+    const { password, current = '' } = request.body;
+    if (password && password.length < MIN_PASSWORD_LENGTH) return reply.code(400).send({ error: `Use at least ${MIN_PASSWORD_LENGTH} characters` });
+    if (auth.isEnabled()) {
+      const check = auth.login(current, request.ip);
+      if ('error' in check) return reply.code(check.error === 'locked' ? 429 : 403).send({ error: check.error });
+    }
+    try {
+      const { webPasswordHash: _old, ...others } = settings.getConnections() ?? {};
+      settings.saveConnections(password ? { ...others, webPasswordHash: hashPassword(password) } : others);
+    } catch (error: unknown) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+    auth.clear();
+    if (password) {
+      const session = auth.login(password, request.ip);
+      if ('token' in session) setSession(reply, session.token);
+    }
+    console.log(password ? 'The web password was changed' : 'The web password was removed; the page needs no login');
+    statusEvents.emit('change');
+    return { ok: true };
+  });
+
+  // The page may have no password, by user decision; secrets are therefore never sent back.
+  app.get('/api/connections', { preHandler: requireLogin }, async () => viewConnections(settings.getConnections() ?? {}));
+
+  app.patch('/api/connections', { preHandler: requireLogin }, async (request, reply) => {
+    try {
+      const before = settings.getConnections() ?? {};
+      const after = changeConnections(before, request.body);
+      settings.saveConnections(after);
+      const changed = CONNECTION_KEYS.filter((key) => before[key] !== after[key]);
+      if (changed.length) console.log('Connections changed from the web:', changed.join(', ')); // names only
+      options.onConnectionsChanged(changed);
+      statusEvents.emit('change');
+      return viewConnections(after);
+    } catch (error: unknown) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+  });
+
+  app.post<{ Body: { test: ConnectionTest; values: unknown } }>('/api/connections/test', {
+    preHandler: requireLogin,
+    schema: { body: { type: 'object', required: ['test', 'values'], properties: { test: { type: 'string', enum: [...CONNECTION_TESTS] }, values: { type: 'object' } } } },
+  }, async (request, reply) => {
+    try {
+      const values = withDefaults(changeConnections(settings.getConnections() ?? {}, request.body.values));
+      return await options.testConnection(request.body.test, values);
+    } catch (error: unknown) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
   });
 
   app.post('/api/logout', { preHandler: requireLogin }, async (request, reply) => {
     const token = tokenOf(request);
-    auth?.logout(token);
+    auth.logout(token);
     for (const [stream, owner] of streams) if (owner === token) stream.destroy();
     reply.clearCookie(COOKIE_NAME, { path: '/' });
     return { ok: true };

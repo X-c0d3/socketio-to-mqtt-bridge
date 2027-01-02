@@ -22,10 +22,15 @@
   import LinkStatus from './LinkStatus.svelte';
   import Login from './Login.svelte';
   import Logs from './Logs.svelte';
+  import SetupWizard from './SetupWizard.svelte';
   import SettingsDrawer from './SettingsDrawer.svelte';
 
   const LANGUAGES: [Language, string][] = [['en', 'EN'], ['th', 'ไทย']];
   let settingsOpen = $state(false);
+  let wizardOpen = $state(false); // stays open for the optional steps
+  $effect(() => {
+    if (status?.setup.missing.length) wizardOpen = true;
+  });
   let logsOpen = $state(false); // the bill and the open logs share one place
   let browserTime = $state(Date.now());
   const now = $derived(browserTime + bridge.clockOffset);
@@ -64,6 +69,8 @@
   <p class="wait muted" role="status">{t('Connecting to the bridge…')}</p>
 {:else if bridge.session === 'out'}
   <Login />
+{:else if status && (wizardOpen || status.setup.missing.length)}
+  <SetupWizard {status} onclose={() => (wizardOpen = false)} />
 {:else if status && energy && target}
   <div class="sun" aria-hidden="true" style:opacity={Math.min(1, (target.pvKw ?? 0) / 5)}></div>
   <div class="page">

@@ -12,3 +12,4 @@ data/tariffs.json*
 data/places.json*
 data/osrm/
 data/osrm-bangkok/
+docker-compose.override.yml

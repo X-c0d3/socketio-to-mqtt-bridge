@@ -23,7 +23,7 @@
 
 <style>
   dialog { position: fixed; inset: 0 0 0 auto; width: min(30rem, 100vw); height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0 1.25rem; overflow: auto; background: var(--panel); color: var(--text); border: 0; border-left: 1px solid var(--line); animation: slide .22s ease-out; }
-  @media (min-width: 860px) { dialog { width: min(44rem, 100vw); } }
+  @media (min-width: 860px) { dialog { width: min(52rem, 100vw); } }
   dialog[open] { display: flex; flex-direction: column; }
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   @keyframes slide { from { transform: translateX(100%); } }

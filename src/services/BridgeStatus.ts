@@ -2,15 +2,17 @@ import { EventEmitter } from 'events';
 import { carPlace } from './CarPlace';
 import { getAutoState, getFleetApiCounter } from './ChargeControl';
 import { reservedForLowering } from './ChargeController';
+import { missingConnections } from './Connections';
 import { energyMeter, readMeter } from './EnergyMeter';
 import { history } from './History';
 import { MaxSkyValues } from './MaxSky';
 import { findPlace, getActivePlace, placesStore } from './Places';
 import { settingsStore } from './Settings';
-import { getFleetTokenInfo } from './TeslaFleetApi';
+import { getFleetTokenInfo, hasTokenFile } from './TeslaFleetApi';
 import { UNKNOWN_ROAD } from './TeslaMate';
 import { getLatestTeslaSnapshot } from './TeslaSnapshot';
 import { AppConfig } from '../constants/Constants';
+import { SetupState } from '../types/Connections';
 import { Position } from '../types/Place';
 import { createCarOpenings } from './CarOpenings';
 import { tariffHistory } from './TariffHistory';
@@ -35,7 +37,7 @@ let battery: { soc: number | null; powerW: number | null; isDischarging: boolean
 let maxSky: { values: MaxSkyValues; at: number } | null = null;
 let powerBackup: { ac: Record<string, unknown>; charger: Record<string, unknown>; at: number } | null = null;
 
-export const carOpenings = createCarOpenings(AppConfig.TESLAMATE_MQTT_TOPIC);
+export const carOpenings = createCarOpenings(() => AppConfig.TESLAMATE_MQTT_TOPIC);
 
 export const statusEvents = new EventEmitter();
 statusEvents.setMaxListeners(0);
@@ -86,6 +88,11 @@ export const recordMaxSky = (values: MaxSkyValues): void => {
 };
 export const recordPowerBackup = (data: any): void => {
   powerBackup = { ac: data.sensor?.ac ?? {}, charger: data.sensor?.charger ?? {}, at: Date.now() };
+};
+
+const getSetupState = (): SetupState => {
+  const stored = settingsStore.getConnections() ?? {};
+  return { missing: missingConnections(stored), passwordSet: !!stored.webPasswordHash, tokenFile: hasTokenFile() };
 };
 
 export const getBridgeStatus = () => {
@@ -156,5 +163,6 @@ export const getBridgeStatus = () => {
     settingsError: settingsStore.getError(),
     pastRates: tariffHistory.get(),
     places: placesStore.get(),
+    setup: getSetupState(),
   };
 };

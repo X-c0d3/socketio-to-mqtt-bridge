@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { locale, t, type Phrase } from './i18n.svelte';
   import { loadFtRate, savePlaces, saveSettings, type Settings, type Status } from './bridge.svelte';
   import { askConfirm } from './confirm.svelte';
   import { bangkokDate, billingPeriod } from '../../src/services/ElectricityBill';
   import type { FtRate } from '../../src/types/FtRate';
+  import ConnectionFields from './ConnectionFields.svelte';
+  import { ConnectionEditor, SECTIONS, type SectionId } from './connections.svelte';
   import HolidayEditor from './HolidayEditor.svelte';
+  import PasswordFields from './PasswordFields.svelte';
   import PlacesEditor from './PlacesEditor.svelte';
   import { fromRows, placeName, toRows } from './places';
   import Icon, { type IconName } from './Icon.svelte';
@@ -16,8 +19,8 @@
 
   const FREE_DAILY_COMMANDS = 330;
   interface Field { key: NumberKey; label: Phrase; unit: Phrase | ''; min: number; max: number; wide?: boolean; step?: number; tariff?: Settings['tariffMode']; arrow?: 'up' | 'down' }
-  type Tab = 'charging' | 'places' | 'bill' | 'general';
-  const TABS: [Tab, Phrase, IconName][] = [['charging', 'Auto charging', 'bolt'], ['places', 'Places', 'place'], ['bill', 'Electricity bill', 'bill'], ['general', 'General', 'settings']];
+  type Tab = 'charging' | 'places' | 'bill' | 'general' | 'connections';
+  const TABS: [Tab, Phrase, IconName][] = [['charging', 'Auto charging', 'bolt'], ['places', 'Places', 'place'], ['bill', 'Electricity bill', 'bill'], ['general', 'General', 'settings'], ['connections', 'Connections', 'socket']];
   const GROUPS: { tab: Tab; title: Phrase; hint: Phrase; icon: IconName; fields: Field[] }[] = [
     { tab: 'charging', title: 'Current limits', hint: 'How low and high Auto may set the car', icon: 'bolt', fields: [
       { key: 'minAmpsWeekday', label: 'Minimum, Mon–Fri', unit: 'A', min: 5, max: 32 },
@@ -69,6 +72,11 @@
   // svelte-ignore state_referenced_locally
   let rows = $state(toRows(places));
   const placesChanged = $derived(JSON.stringify(fromRows(rows)) !== JSON.stringify(places));
+  const editor = new ConnectionEditor();
+  onMount(() => void editor.load());
+  // Telegram belongs to the notifications.
+  const sectionTab = (id: SectionId): Tab => (id === 'telegram' ? 'general' : 'connections');
+  const connectionChanges = $derived(Object.keys(editor.changes).length);
   let busy = $state(false);
   let message = $state<{ text: string; bad: boolean } | null>(null);
 
@@ -90,6 +98,7 @@
     ...GROUPS.filter((group) => group.fields.some(({ key }) => key in changes)).map((group) => group.tab),
     ...('tariffMode' in changes || 'offPeakDays' in changes ? ['bill' as const] : []),
     ...(placesChanged ? ['places' as const] : []),
+    ...SECTIONS.filter(({ fields }) => fields.some(({ key }) => key in editor.changes)).map(({ id }) => sectionTab(id)),
   ]));
   const openTab = (next: Tab) => {
     tab = next;
@@ -115,7 +124,7 @@
     (event.target as HTMLInputElement).reportValidity();
     showingError = false;
   };
-  const changeCount = $derived(Object.keys(changes).length + (placesChanged ? 1 : 0));
+  const changeCount = $derived(Object.keys(changes).length + (placesChanged ? 1 : 0) + connectionChanges);
 
   let fetchedFt: FtRate | null = null;
   // Fills in the Ft that PEA publishes; the user still has to save it.
@@ -164,19 +173,29 @@
       rows = toRows(places);
       if (Object.keys(changes).length) error = await saveSettings(fetchedFt && changes.ftRate === fetchedFt.rate ? { ...changes, ftFrom: fetchedFt.from } : changes);
     }
+    if (!error && connectionChanges) error = await editor.save();
     busy = false;
     message = error ? { text: `${t('Could not save')}: ${error}`, bad: true } : { text: t('Saved and in effect'), bad: false };
   };
 </script>
 
+{#snippet connections(id: Tab)}
+  {#if editor.view}
+    {#each SECTIONS.filter((section) => sectionTab(section.id) === id) as section (section.id)}<ConnectionFields {editor} {section} />{/each}
+  {:else}
+    <p class={editor.error ? 'error' : 'muted'} role="status">{editor.error || t('Checking…')}</p>
+  {/if}
+{/snippet}
+
 {#snippet panel(id: Tab)}
-  <div class={['groups', { columns: id === 'charging' || id === 'general' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
+  <div class={['groups', { columns: id === 'charging' || id === 'connections' }]} role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}" data-tab={id} hidden={tab !== id}>
     {#if id === 'places'}
       <fieldset>
         <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
         <PlacesEditor bind:rows {car} changed={placesChanged} />
       </fieldset>
     {/if}
+    {#if id === 'connections'}{@render connections(id)}{/if}
     {#each GROUPS.filter((group) => group.tab === id) as group (group.title)}
       <fieldset>
         <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
@@ -204,6 +223,7 @@
         </div>
       </fieldset>
     {/each}
+    {#if id === 'general'}{@render connections(id)}<PasswordFields />{/if}
   </div>
 {/snippet}
 
@@ -221,7 +241,7 @@
   {/each}
   <div class="actions">
     <p class={message?.bad ? 'error' : 'muted'} role="status">{changeCount ? t('Unsaved changes: {count}', { count: changeCount }) : ''} {message && (message.bad || !changeCount) ? message.text : ''}</p>
-    <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); rows = toRows(places); message = null; }}>{t('Cancel')}</button>
+    <button type="button" class="quiet" disabled={busy || !changeCount} onclick={() => { form = toForm(settings); rows = toRows(places); editor.reset(); message = null; }}>{t('Cancel')}</button>
     <button class="primary" disabled={busy || !changeCount}>{t('Save')}</button>
   </div>
 </form>
@@ -273,6 +293,6 @@
   /* Two columns, filled top to bottom. */
   @media (min-width: 860px) {
     .columns:not([hidden]) { display: block; columns: 2; column-gap: .9rem; }
-    .columns fieldset { break-inside: avoid; margin-bottom: .9rem; }
+    .columns :global(fieldset) { break-inside: avoid; margin-bottom: .9rem; }
   }
 </style>

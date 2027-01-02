@@ -7,27 +7,47 @@ Home Assistant over MQTT. The package and container are named `solarflow`.
 
 ## Setup
 
-Settings for your own devices and accounts come from an env file. Copy the sample and fill it in; git ignores the copy.
+No configuration file is needed to start; the web page asks for everything.
 
 With Docker Compose:
 
 ```sh
-cp .env.example .env
 docker compose up -d --build
 ```
 
 On your computer, with Node.js 26 or 22.22.2 and later 22.x (`npm start` sends no charging commands by default):
 
 ```sh
-cp .env.example .env.local
 npm install
 npm run build:web
 npm start
 ```
 
+Then open the page (port 3004 with Docker, otherwise 3080). On the first start it guides you through the
+Socket.IO server and the MQTT broker, which are required, and through a password, TeslaMate, the
+Wall Connector, the Tesla Fleet API, your home, and Telegram, which you can skip. Every field says what it is, and most connections can be tested there.
+
+Change them later under **Settings > Connections** (Telegram: **General**); they apply at once, without a restart. They are kept in
+`data/settings.json`, **including the passwords and keys**, so never commit or share that file. The page shows only whether a secret is set.
 Charging control also needs `data/token.json` with your Tesla Fleet API tokens. The device names
 (`Huawei_SUN2000_10K_LC0`, `LVTOPSUN_BATTERY`, `PowerBackup`) are fixed in `src/index.ts` and must match those sent by your
 Socket.IO server.
+
+### Coming from a version that used `.env`
+
+1. `data/settings.json` is no longer in git. Before `git pull`, copy it elsewhere, run `git checkout -- data/settings.json`, pull, and put your copy back.
+2. With Docker Compose, create `docker-compose.override.yml` beside `docker-compose.yml`, so that the container sees `.env` once more:
+
+   ```yaml
+   services:
+     solarflow:
+       env_file: .env
+   ```
+
+3. Start the bridge. It copies the connections from the env file into `data/settings.json` once; from then on those values are ignored.
+4. Check **Settings > Connections** and **General** (Telegram). Then delete `docker-compose.override.yml` and `.env`, and run `docker compose up -d` again. Without Docker, remove the old values from `.env.local`.
+
+An older version refuses a `settings.json` with connections and turns charging control off. To go back, remove `connections` from the file and restore `.env`.
 
 ## Web UI
 
@@ -35,12 +55,9 @@ The bridge serves a one-page dashboard (energy flow, charging, car, LVTOPSUN bat
 3080 (3004 with Docker Compose). It opens without a login by default, so anyone on your network can use it,
 including sending charging commands. Do not expose the port to the internet.
 
-To require a login, set a password of at least 8 characters in `.env.local` (with Docker Compose: `.env`):
-
-```env
-WEB_PASSWORD=choose-a-password
-WEB_PORT=3080
-```
+To require a login, set a password under **Settings > General**. Without one, anyone on your
+network can also change the connections, and could so direct the stored MQTT password or Tesla token to their own server; the page itself never shows them. If you
+forget it, remove `webPasswordHash` from `data/settings.json` and set a new one. `WEB_PORT` in `.env.local` changes the port; with Docker Compose, change `ports` in `docker-compose.yml`.
 
 Without a password, open the page by IP address, `localhost`, or a local name such
 as `raspberrypi.local`; other host names are refused. The chart history
@@ -53,10 +70,10 @@ The car card switches between a road map, a satellite map, and the car itself (l
 temperatures, charge); the browser remembers the choice. The car view has a button to wake the car, or to start or
 stop charging, and two to move the trunk and to open the front trunk (not while driving, and only while the car is awake). Each press asks first, sends one Fleet API command to the real car, and counts toward
 `maxDailyCommands`. Without a login, anyone on your network can use these buttons. Which door, window, or trunk
-is open comes from TeslaMate's MQTT topics on the same broker (`TESLAMATE_MQTT_TOPIC`, default `teslamate/cars/1`;
+is open comes from TeslaMate's MQTT topics on the same broker ("TeslaMate topic" in the settings, default `teslamate/cars/1`;
 the number is the car's id in TeslaMate). Without them the page knows only whether any door or window is open.
 
-The MaxSky card reads `<MQTT_TOPIC_BASE>/SOLAR_OF_THINGS/state` from the MQTT broker and is
+The MaxSky card reads `<topic prefix>/SOLAR_OF_THINGS/state` from the MQTT broker and is
 hidden when nothing is published there. With it, "Solar" is the panels' own power; without
 it, "Solar" is the inverter's PV input.
 
@@ -208,12 +225,12 @@ moving, it falls back to Haversine if OSRM is unavailable, times out, has no rou
 or cannot find a road within 200 meters of either endpoint. Invalid vehicle or
 home coordinates preserve the last distance (or null if none exists). Existing `lat` / `lng` parsing is unchanged.
 
-Configure these in the bridge environment (separate from the OSRM stack):
+Set these in the web UI under **Settings > Connections** (separate from the OSRM stack):
 
-```env
-OSRM_URL=http://192.168.137.102:3002
-OSRM_TIMEOUT_MS=2000
-OSRM_MAX_SNAP_DISTANCE_METERS=200
+```text
+OSRM address           http://192.168.1.15:3002
+Longest wait (ms)      2000
+Farthest road (m)      200
 ```
 
 The default URL is `http://localhost:3002`; inside the bridge container,

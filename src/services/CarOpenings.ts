@@ -7,7 +7,7 @@ const TOPIC_NAMES: Record<CarCorner, string> = {
 // What is open on the car, from the topics that TeslaMate publishes below teslamate/cars/<id>.
 // Its page shows only whether any door is open. TeslaMate retains the values and sends them on a change,
 // so a value has no age; `clear` forgets them when the broker is lost.
-export const createCarOpenings = (base: string) => {
+export const createCarOpenings = (getBase: () => string) => {
   const values = new Map<string, boolean>();
   const read = (name: string): boolean | null => values.get(name) ?? null;
   const names = [
@@ -18,9 +18,10 @@ export const createCarOpenings = (base: string) => {
     Object.fromEntries(CAR_CORNERS.map((corner) => [corner, read(`${TOPIC_NAMES[corner]}_${part}_open`)])) as Record<CarCorner, boolean | null>;
 
   return {
-    topics: names.map((name) => `${base}/${name}`),
+    topics: (): string[] => names.map((name) => `${getBase()}/${name}`),
     // Returns false for a topic that is not one of these.
     record: (topic: string, message: string): boolean => {
+      const base = getBase();
       const name = topic.slice(base.length + 1);
       if (!topic.startsWith(`${base}/`) || !names.includes(name)) return false;
       if (message === 'true' || message === 'false') values.set(name, message === 'true');

@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { StoredConnections } from '../types/Connections';
 import { Settings } from '../types/Settings';
+import { readConnections } from './Connections';
 
 type Validator = (value: unknown) => boolean;
 
@@ -71,6 +73,9 @@ export const validateOverrides = (raw: unknown, defaults: Settings): Partial<Set
 // It is re-read when it changes, so edits take effect without a restart.
 export class SettingsStore {
   private overrides: Partial<Settings> = {};
+  // Apart from the settings, because those are sent to the web page and logged, and these hold secrets.
+  private connections: StoredConnections | null = null; // null: the file has none yet
+  private unsaved: StoredConnections | null = null; // used while they cannot be written
   private signature: string | null = null;
   private fileError: string | null = null;
 
@@ -89,13 +94,32 @@ export class SettingsStore {
     this.reloadIfChanged();
     if (this.fileError) throw new Error('settings file is invalid; fix it before updating');
 
-    const next = validateOverrides({ ...this.overrides, ...patch }, this.defaults);
+    this.write(validateOverrides({ ...this.overrides, ...patch }, this.defaults), this.connections);
+    return this.get();
+  }
+
+  getConnections(): StoredConnections | null {
+    this.reloadIfChanged();
+    return this.connections ?? this.unsaved;
+  }
+
+  // For values that could not be saved; the web password among them must still count.
+  keepConnections(unsaved: StoredConnections): void {
+    this.unsaved = unsaved;
+  }
+
+  saveConnections(next: StoredConnections): void {
+    this.reloadIfChanged();
+    if (this.fileError) throw new Error('settings file is invalid; fix it before updating');
+    this.write(this.overrides, next);
+  }
+
+  private write(overrides: Partial<Settings>, connections: StoredConnections | null): void {
     const tempPath = `${this.filePath}.tmp`;
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    fs.writeFileSync(tempPath, JSON.stringify(next, null, 2) + '\n');
+    fs.writeFileSync(tempPath, JSON.stringify(connections ? { ...overrides, connections } : overrides, null, 2) + '\n', { mode: 0o600 });
     fs.renameSync(tempPath, this.filePath);
     this.reloadIfChanged();
-    return this.get();
   }
 
   private readSignature(): string {
@@ -116,7 +140,15 @@ export class SettingsStore {
 
     try {
       // Environment defaults are used as they are when there is no file.
-      this.overrides = signature === 'missing' ? {} : validateOverrides(JSON.parse(fs.readFileSync(this.filePath, 'utf8')), this.defaults);
+      const raw: unknown = signature === 'missing' ? {} : JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
+      let settings = raw;
+      if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+        const { connections, ...others } = raw as Record<string, unknown>;
+        // Read first, so that a wrong setting does not cut the connections.
+        this.connections = connections === undefined ? null : readConnections(connections);
+        settings = others;
+      }
+      this.overrides = validateOverrides(settings, this.defaults);
       this.fileError = null;
       if (signature !== 'missing') console.log('✅ Loaded settings.json');
     } catch (error: unknown) {

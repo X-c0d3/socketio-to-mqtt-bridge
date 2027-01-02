@@ -9,6 +9,7 @@ import { AppConfig } from '../constants/Constants';
 import { describeError } from '../util/SafeError';
 
 const getWallConnector = async <T>(endpoint: string): Promise<T | null> => {
+  if (!AppConfig.TESLA_WALLCONNECTOR_URL) return null;
   try {
     const res = await axios.get<T>(`${AppConfig.TESLA_WALLCONNECTOR_URL}/api/1/${endpoint}`, {
       timeout: 5000,

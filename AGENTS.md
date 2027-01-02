@@ -43,7 +43,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Fleet sets a global Axios HTTPS agent with `rejectUnauthorized: false`; importing it affects other Axios consumers too. Do not propagate this TLS bypass into new code.
 - The command counter is saved before each command, so failed attempts count. It is per installation. Daily reset uses host-local dates.
 - Notifications announce a charging change before the API result.
-- Config is not validated at startup; numeric env values may become NaN or invalid sample counts. Validate inputs when extending configuration.
+- Connection values are checked when saved and when read (`src/services/Connections.ts`); a wrong one in the file is left out with a warning. Add a check there for every new one.
 - Shutdown (SIGINT and Docker's SIGTERM) saves `energy.json`, then exits immediately without awaiting MQTT flushing or in-flight commands.
 - `.dockerignore` keeps `.env*` and `data` out of the image. `.gitignore` ignores every `.env*` file except `.env.example`, the sample; add new variables there, without real values.
 
@@ -61,19 +61,20 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Standalone regional routing: manually place a PBF in `OSRM_DATA_DIR` (default `./data/osrm-bangkok`) named `${OSRM_MAP_NAME}.osm.pbf` (default stem `thailand-latest`, retained for compatibility with the earlier wget command). Run `docker compose -f docker-compose.osrm.yml up -d`; prepares car-profile MLD data with 2 threads and serves on host port 3002 by default. The marker is `${OSRM_MAP_NAME}.ready`; remove it after replacing a map. Coverage depends on the downloaded extract, not its filename. See README. This stack does not download maps or alter bridge distance calculation.
 
 ## RUNTIME & CONFIG BASICS
-- Config lives in `.env.local` (preferred) or `.env`; loader logs which file is used (`src/constants/Constants.ts`).
-- Bridge vars: `SOCKET_IO_URL`, `SOCKET_IO_EVENT`, `MQTT_BROKER`, `MQTT_TOPIC_BASE`; optional broker auth: `MQTT_USERNAME`, `MQTT_PASSWORD`.
-- Tesla enrichment/control vars: `TESLAMATE_URL`, `TESLA_WALLCONNECTOR_URL`, `TESLA_CLIENT_ID`, `TESLA_CLIENT_SECRET`, `TESLA_OAUTH_BASE`, `TESLA_API_BASE`, `TESLA_PROXY_BASE`, and `TESLA_VIN`. Telegram uses `TELEGRAM_API_KEY` / `TELEGRAM_CHAT_ID`.
+- By user decision, connections, credentials, and the web password are not environment variables: they are in `data/settings.json` under `connections` and edited in the web UI (first-start wizard `web/src/SetupWizard.svelte`, later the Connections tab, with Telegram and the password in General by user decision; fields and help texts in `web/src/connections.svelte.ts`, where every field needs a help text). `AppConfig` (`src/constants/Constants.ts`) reads them on each use, so never copy a value at import. Device names stay hardcoded in `src/index.ts`, by user decision. Without `connections` in the file, the old environment variables are imported once; afterwards they are ignored.
+- `connections` is kept apart from `Settings`: never put it in the status, in `SettingsStore.get()`, or in a log. Secrets are never sent to the page, only whether they are set. By user decision the web password is optional here too. `connectionsChanged` in `src/index.ts` reconnects MQTT and Socket.IO. Required: Socket.IO address and event, MQTT broker and topic prefix; everything else must work when empty.
+- `data/settings.json` holds secrets and is not in git; never read its values for routine work or add it back.
+- Still in the environment, all optional, because they belong to a machine and not to the installation: `WEB_PORT`, `TESLA_TOKEN_REFRESH`, `TESLA_COMMANDS` (and `SOLARFLOW_DEV`, set by `npm start`). Loaded from `.env.local` (preferred) or `.env`; with Docker from `environment` in `docker-compose.yml`.
 - Env files and `data/token.json` resolve relative to `process.cwd()`; run from the repository root. Existing process env values take precedence over dotenv defaults.
 - `data/token.json` must exist before invoking Tesla Fleet APIs; it stores OAuth tokens plus the daily command counter.
-- Never commit `.env*` or `data/token.json`. Compose has an active `env_file: .env` (on the server, `.env` holds the real values and is not in git).
+- Never commit `.env*`, `data/token.json`, or `data/settings.json`. Compose does not read `.env`, by user decision; a `docker-compose.override.yml` does it once for an upgrade, see README.
 - Persisted Fleet fields include `access_token`, `refresh_token`, `expires_at` (epoch milliseconds), `dailyCounter`, and `lastUpdate` (ISO date); refresh also writes `expires_in` and `id_token`. Do not open real token files for routine analysis/tests.
 - MQTT topics follow `MQTT_TOPIC_BASE/${deviceKey}/state`; publishing is active with `{ qos: 1, retain: true }` in `src/index.ts`.
 - The `publishInterval` setting (default 3000 ms) throttles per-device MQTT publishes, and with them the pace of the charging samples.
 
 - Runtime settings: optional `data/settings.json` overrides the defaults and is re-read when changed, no restart needed. An invalid edit keeps the previous settings; an invalid file at startup means bypass. See README.
 
-- Web UI: `WEB_PASSWORD` (optional; unset means no login and local host names only, by user decision; shorter than 8 characters keeps the UI off) and `WEB_PORT` (default 3080; Compose publishes it on host port 3004). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
+- Web UI: the password (optional; in the General tab, by user decision; stored as a scrypt hash; unset means no login and local host names only, by user decision) and `WEB_PORT` (default 3080; Compose publishes it on host port 3004). Sessions and logs are in memory only. By user requirement, never write logs to disk or browser storage; Compose uses `logging.driver: none` for this reason.
 
 ## REPO LAYOUT REFERENCE
 - `web/`: Svelte page, built by Vite into `dist/web`. `src/web/`: Fastify server, login, settings API, and the `/api/events` stream (status and logs).
@@ -95,10 +96,10 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - `src/services/TariffHistory.ts`: the rates of finished bills in `data/tariffs.json`, written when rates are saved in the web UI; by user decision a change counts from the running bill and finished bills stay. Changing a default rate in `Settings.ts` bypasses this and recalculates past bills of users who never saved that rate. It is not in `settings.json`, because an older version would refuse the unknown key and turn charging control off.
 - `src/services/ElectricityBill.ts`: pure bill calculation for the TOU and the tiered tariff (`tariffMode`), also imported by the web UI (use `import type` there). By user decision the monthly view follows the billing period, which starts on `billingDay` (28). `web/src/BillPanel.svelte` shows it in the place of the logs, one or the other, also by user decision. With three columns it ends level with the battery and inverter cards (`rowsHeight` in `App.svelte`), also by user decision.
 - `src/index.ts`: MQTT + Socket.IO bridge entrypoint.
-- `src/constants/Constants.ts`: env loader and `AppConfig` definition.
+- `src/constants/Constants.ts`: env loader, one-time import of old env values, and `AppConfig`. `src/services/ConnectionTester.ts`: the connection tests of the web UI.
 - `src/services/Wallconnector.ts`: pulls Wall Connector vitals.
 - `src/services/TeslaMate.ts`: scrapes TeslaMate UI, returning structured data.
-- TeslaMate `distanceFromHomeKm` is measured from the active place and retains its last in-memory distance without any calculation or OSRM call when parked or speed is unavailable, except once after the active place changes, and once per parked position (50m) when `whileParked` in `places.json` is on (default off, by user decision, to save OSRM work; `src/util/DistanceCheck.ts`) (null until first valid moving result after restart); only finite `speed > 0` prefers OSRM road distance (meters converted to kilometers), falling back to `getDistanceFromHomeKm` on timeout, errors, missing routes, or unavailable road coverage. `OSRM_URL` defaults to `http://localhost:3002`, timeout to 2000ms, and maximum snapping distance to 200m (`OSRM_MAX_SNAP_DISTANCE_METERS`). This snapping limit detects unavailable coverage, not an exact map polygon: points near an extract boundary may still snap inside. An OSRM failure is logged once per reason, and once on recovery; meanwhile `waypoint_name` is `UNKNOWN_ROAD`. Invalid coordinates preserve the cached distance, initially null. Other telemetry and lat/lng continue updating. Preserve existing `parseLocation` behavior for lat/lng consumers.
+- TeslaMate `distanceFromHomeKm` is measured from the active place and retains its last in-memory distance without any calculation or OSRM call when parked or speed is unavailable, except once after the active place changes, and once per parked position (50m) when `whileParked` in `places.json` is on (default off, by user decision, to save OSRM work; `src/util/DistanceCheck.ts`) (null until first valid moving result after restart); only finite `speed > 0` prefers OSRM road distance (meters converted to kilometers), falling back to `getDistanceFromHomeKm` on timeout, errors, missing routes, or unavailable road coverage. `AppConfig.OSRM_URL` defaults to `http://localhost:3002`, timeout to 2000ms, and maximum snapping distance to 200m (`OSRM_MAX_SNAP_DISTANCE_METERS`). This snapping limit detects unavailable coverage, not an exact map polygon: points near an extract boundary may still snap inside. An OSRM failure is logged once per reason, and once on recovery; meanwhile `waypoint_name` is `UNKNOWN_ROAD`. Invalid coordinates preserve the cached distance, initially null. Other telemetry and lat/lng continue updating. Preserve existing `parseLocation` behavior for lat/lng consumers.
 - `src/services/ChargeControl.ts`: solar-aware charging logic with Fleet API throttling.
 - `src/services/TeslaFleetApi.ts`: OAuth/token lifecycle + vehicle commands.
 - `src/services/ChargeController.ts`: charging modes and logic with injected dependencies (testable without network or env); `ChargeControl.ts` wires the real services.
@@ -166,7 +167,7 @@ Keep environment secrets private, prefer deterministic commands, and document an
 - Persist every counter mutation through `updateCommandCounter` to keep the on-disk state canonical.
 
 ## TELEGRAM NOTIFY
-- Telegram bot credentials live in env vars; do not hardcode.
+- Telegram bot credentials live in the connections; do not hardcode. Without them, `sendTelegramNotify` only logs.
 - `sendTelegramNotify` currently logs every outgoing message—keep that behavior for auditing.
 - If you expand notifications, reuse these helpers; don't duplicate request code.
 - `src/index.ts` raises Node's per-address connect timeout from 250 ms to 2 s. Telegram needs about 300 ms from Thailand; without it every message fails with `ETIMEDOUT AggregateError`.

@@ -11,6 +11,7 @@ import { describeError } from './SafeError';
 // Resolves to whether Telegram accepted the message; never rejects.
 const sendTelegramNotify = async (message: string): Promise<boolean> => {
   console.log(message);
+  if (!AppConfig.TELEGRAM_API_KEY || !AppConfig.TELEGRAM_CHAT_ID) return true; // not wanted, so nothing to try again
   try {
     await axios({
       method: 'post',

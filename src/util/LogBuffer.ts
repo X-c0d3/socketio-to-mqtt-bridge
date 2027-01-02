@@ -11,16 +11,19 @@ export interface LogEntry {
 
 const MAX_ENTRIES = 1000;
 const MAX_TEXT_LENGTH = 4000;
-const SECRET_ENV_KEYS = ['WEB_PASSWORD', 'MQTT_PASSWORD', 'TELEGRAM_API_KEY', 'TESLA_CLIENT_SECRET'];
+let getSecrets: () => string[] = () => [];
+// Values that must never appear in the logs.
+export const registerSecrets = (read: () => string[]): void => {
+  getSecrets = read;
+};
 
 export const redactSecrets = (text: string): string => {
   let result = text
     .replace(/bot\d+:[\w-]+/g, 'bot[REDACTED]')
     .replace(/Bearer\s+[\w.~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/eyJ[\w-]+\.[\w-]+(\.[\w-]+)?/g, '[REDACTED]');
-  for (const key of SECRET_ENV_KEYS) {
-    const secret = process.env[key];
-    if (secret && secret.length >= 6) result = result.split(secret).join('[REDACTED]');
+  for (const secret of getSecrets()) {
+    if (secret.length >= 6) result = result.split(secret).join('[REDACTED]');
   }
   return result;
 };

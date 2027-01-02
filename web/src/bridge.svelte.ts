@@ -1,4 +1,5 @@
 import type { CarCommand } from '../../src/types/CarCommand';
+import type { Connections, ConnectionsView, ConnectionTest, ConnectionTestResult, SetupState } from '../../src/types/Connections';
 import type { Places } from '../../src/types/Places';
 import type { PastRates } from '../../src/types/Settings';
 import type { FtRate } from '../../src/types/FtRate';
@@ -81,6 +82,7 @@ export interface Status {
   settingsError: string | null;
   pastRates: PastRates[]; // of finished bills
   places: Places;
+  setup: SetupState;
   loginRequired: boolean;
 }
 
@@ -256,4 +258,32 @@ export const saveSettings = async (patch: Partial<Settings> & { ftFrom?: string 
   } catch {
     return t('Cannot reach the bridge');
   }
+};
+
+const ask = async <T>(method: string, url: string, body?: unknown): Promise<T | { error: string }> => {
+  try {
+    const response = await request(method, url, body);
+    const answer = await response.json();
+    return response.ok ? answer : { error: answer.error ?? t('Could not save') };
+  } catch {
+    return { error: t('Cannot reach the bridge') };
+  }
+};
+export const loadConnections = () => ask<ConnectionsView>('GET', '/api/connections');
+export const saveConnections = (changes: Partial<Connections>) => ask<ConnectionsView>('PATCH', '/api/connections', changes);
+export const testConnection = (test: ConnectionTest, values: Partial<Connections>) =>
+  ask<ConnectionTestResult>('POST', '/api/connections/test', { test, values });
+
+// Returns an error message, or null on success.
+export const savePassword = async (password: string, current: string): Promise<string | null> => {
+  const answer = await ask<{ ok: true }>('POST', '/api/password', { password, current });
+  if ('error' in answer) {
+    if (answer.error === 'locked') return t('Too many attempts. Wait 1 minute and try again.');
+    return ['invalid', 'wrong'].includes(answer.error) ? t('Wrong password') : answer.error;
+  }
+  if (bridge.status) {
+    bridge.status.setup.passwordSet = !!password;
+    bridge.status.loginRequired = !!password;
+  }
+  return null;
 };

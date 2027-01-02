@@ -118,6 +118,8 @@ const ensureFreshToken = createTokenKeeper({
   formatTime: (time) => dateToLocalDateTimeTH(new Date(time)),
 });
 
+export const hasTokenFile = (): boolean => fs.pathExistsSync(TOKEN_PATH);
+
 // For the web UI: times only, never a token. Null before token.json has been read.
 export const getFleetTokenInfo = () =>
   accessTokenExpiresAt
