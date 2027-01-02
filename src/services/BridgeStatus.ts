@@ -79,7 +79,9 @@ export const recordInverter = (data: any): void => {
     carKw = wallCharge.contactor_closed ? ((wallCharge.vehicle_current_a || 0) * (wallCharge.grid_v || 230)) / 1000 : 0;
   }
   const panelKw = maxSky && at - maxSky.at < 60000 ? numberOrNull(maxSky.values.pv_total_power) : null;
-  history.add({ at, pvKw: inverter.pvKw, panelKw, gridKw: inverter.gridKw, carKw });
+  const freshBattery = battery && at - battery.at < 60000 ? battery : null;
+  const batteryKw = freshBattery && freshBattery.powerW !== null ? (Math.abs(freshBattery.powerW) / 1000) * (freshBattery.isDischarging ? -1 : 1) : null;
+  history.add({ at, pvKw: inverter.pvKw, panelKw, gridKw: inverter.gridKw, carKw, batterySoc: freshBattery?.soc ?? null, batteryKw });
 };
 export const recordBattery = (data: any): void => {
   const { deviceState, ...device } = data;

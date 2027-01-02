@@ -137,7 +137,7 @@ test('logs can be cleared, but only after login', async () => {
 
 test('history keeps one point per minute for 24 hours', () => {
   const history = new History();
-  for (let i = 0; i < 3000; i++) history.add({ at: i * 30000, pvKw: i, panelKw: null, gridKw: 0, carKw: 0 });
+  for (let i = 0; i < 3000; i++) history.add({ at: i * 30000, pvKw: i, panelKw: null, gridKw: 0, carKw: 0, batterySoc: null, batteryKw: null });
   assert.equal(history.all().length, 1440);
   assert.equal(history.all()[1439].at, 2998 * 30000);
 });

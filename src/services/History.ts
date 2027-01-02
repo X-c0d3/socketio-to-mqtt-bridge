@@ -4,6 +4,8 @@ export interface HistoryPoint {
   panelKw: number | null; // from the panels alone, when MaxSky reports it
   gridKw: number | null; // negative when importing
   carKw: number | null;
+  batterySoc: number | null; // %
+  batteryKw: number | null; // positive when charging
 }
 
 const INTERVAL_MS = 60000;

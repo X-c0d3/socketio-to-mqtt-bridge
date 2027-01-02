@@ -146,13 +146,24 @@ export const clearLogs = async (): Promise<boolean> => {
   }
 };
 
-export const loadHistory = async (): Promise<HistoryPoint[] | null> => {
+const fetchHistory = async (): Promise<HistoryPoint[] | null> => {
   try {
     const response = await request('GET', '/api/history');
     return response.ok ? await response.json() : null;
   } catch {
     return null;
   }
+};
+
+// Several charts show the same points, so those that ask at about the same time share one answer.
+const SHARE_HISTORY_MS = 20000;
+let sharedHistory: { at: number; points: Promise<HistoryPoint[] | null> } | null = null;
+export const loadHistory = async (): Promise<HistoryPoint[] | null> => {
+  if (!sharedHistory || Date.now() - sharedHistory.at >= SHARE_HISTORY_MS) sharedHistory = { at: Date.now(), points: fetchHistory() };
+  const current = sharedHistory;
+  const points = await current.points;
+  if (!points && sharedHistory === current) sharedHistory = null; // do not keep a failure
+  return points;
 };
 
 export const loadEnergy = async (): Promise<EnergyReport | null> => {

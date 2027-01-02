@@ -343,4 +343,6 @@ export const th = {
   'From the average use of the last 14 complete days': 'คิดจากค่าเฉลี่ย 14 วันล่าสุดที่ข้อมูลครบ',
   'Power history': 'กำลังไฟย้อนหลัง',
   '{count} h': '{count} ชม.',
+  'Battery level': 'ระดับแบตเตอรี่',
+  'Low {low}%': 'ต่ำสุด {low}%',
 } as const satisfies Record<string, string>;
