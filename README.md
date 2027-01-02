@@ -27,7 +27,7 @@ Then open the page (port 3004 with Docker, otherwise 3080). On the first start i
 Socket.IO server and the MQTT broker, which are required, and through a password, TeslaMate, the
 Wall Connector, the Tesla Fleet API, your home, and Telegram, which you can skip. Every field says what it is, and most connections can be tested there.
 
-Change them later under **Settings > Connections** (Telegram: **General**); they apply at once, without a restart. They are kept in
+Change them later under **Settings > Connections** (Telegram: **General**, OSRM: **Places**); they apply at once, without a restart. They are kept in
 `data/settings.json`, **including the passwords and keys**, so never commit or share that file. The page shows only whether a secret is set.
 Charging control also needs `data/token.json` with your Tesla Fleet API tokens, and **Renew the Tesla token** turned on; otherwise it stops when the token expires. The device names
 (`Huawei_SUN2000_10K_LC0`, `LVTOPSUN_BATTERY`, `PowerBackup`) are fixed in `src/index.ts` and must match those sent by your
@@ -45,7 +45,7 @@ Socket.IO server.
    ```
 
 3. Start the bridge. It copies the connections from the env file into `data/settings.json` once; from then on those values are ignored.
-4. Check **Settings > Connections** and **General** (Telegram). Then delete `docker-compose.override.yml` and `.env`, and run `docker compose up -d` again. Without Docker, remove the old values from `.env.local`.
+4. Check **Settings > Connections**, **General** (Telegram), and **Places** (OSRM). Then delete `docker-compose.override.yml` and `.env`, and run `docker compose up -d` again. Without Docker, remove the old values from `.env.local`.
 
 `TESLA_TOKEN_REFRESH` is taken over the same way; if it was not set, renewal stays on for an upgrade from `.env`. If you enter the values by hand instead, turn on **Renew the Tesla token**.
 
@@ -223,7 +223,7 @@ moving, it falls back to Haversine if OSRM is unavailable, times out, has no rou
 or cannot find a road within 200 meters of either endpoint. Invalid vehicle or
 home coordinates preserve the last distance (or null if none exists). Existing `lat` / `lng` parsing is unchanged.
 
-Set these in the web UI under **Settings > Connections** (separate from the OSRM stack):
+Set these in the web UI under **Settings > Places** (separate from the OSRM stack):
 
 ```text
 OSRM address           http://192.168.1.15:3002

@@ -74,8 +74,9 @@
   const placesChanged = $derived(JSON.stringify(fromRows(rows)) !== JSON.stringify(places));
   const editor = new ConnectionEditor();
   onMount(() => void editor.load());
-  // Telegram belongs to the notifications.
-  const sectionTab = (id: SectionId): Tab => (id === 'telegram' ? 'general' : 'connections');
+  // Telegram belongs to the notifications, and OSRM measures the distance from the places.
+  const SECTION_TABS: Partial<Record<SectionId, Tab>> = { telegram: 'general', osrm: 'places' };
+  const sectionTab = (id: SectionId): Tab => SECTION_TABS[id] ?? 'connections';
   const connectionChanges = $derived(Object.keys(editor.changes).length);
   let busy = $state(false);
   let message = $state<{ text: string; bad: boolean } | null>(null);
@@ -194,6 +195,7 @@
         <legend><span class="badge"><Icon name="place" size={18} /></span><span>{t('Places')}<small>{t('The distance of the car is measured from the chosen one')}</small></span></legend>
         <PlacesEditor bind:rows {car} changed={placesChanged} />
       </fieldset>
+      {@render connections(id)}
     {/if}
     {#if id === 'connections'}{@render connections(id)}{/if}
     {#each GROUPS.filter((group) => group.tab === id) as group (group.title)}
