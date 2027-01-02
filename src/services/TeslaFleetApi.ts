@@ -10,7 +10,7 @@ import path from 'path';
 import https from 'https';
 import { AppConfig } from '../constants/Constants';
 import { createTokenKeeper } from './TokenKeeper';
-import { CarCommand } from '../types/CarCommand';
+import { CarCommand, isTrunkCommand } from '../types/CarCommand';
 import { TokenFleetTokenResponse } from '../types/TokenFleetTokenResponse';
 import { sendTelegramNotify } from '../util/TelegramNotify';
 import { dateToLocalDateTimeTH, getAuthorHeader } from '../util/Helper';
@@ -219,21 +219,13 @@ export const setChargeCurrent = async (amps: number): Promise<boolean> => {
 
 // Returns why the car refused, or null when it accepted. A sleeping car accepts only wake_up.
 export const sendCarCommand = async (command: CarCommand): Promise<string | null> => {
-  const endpoint = command === 'wake_up' ? command : `command/${command}`;
-  const { data } = await axios.post(teslaProxyDomain(endpoint), {}, { ...getAuthorHeader(currentAccessToken), timeout: FLEET_TIMEOUT_MS });
+  const trunk = isTrunkCommand(command);
+  const endpoint = command === 'wake_up' ? command : trunk ? 'command/actuate_trunk' : `command/${command}`;
+  const body = trunk ? { which_trunk: command === 'trunk_front' ? 'front' : 'rear' } : {};
+  const { data } = await axios.post(teslaProxyDomain(endpoint), body, { ...getAuthorHeader(currentAccessToken), timeout: FLEET_TIMEOUT_MS });
   // wake_up answers with the state of the car instead of a result.
   if (command === 'wake_up' || data?.response?.result) return null;
   return data?.response?.reason || 'refused by the car';
-};
-
-export const actuateTrunk = async (trunk: 'front' | 'rear'): Promise<boolean> => {
-  try {
-    const response = await axios.post(teslaProxyDomain('command/actuate_trunk'), { which_trunk: trunk }, getAuthorHeader(currentAccessToken));
-    return response.data.response.result;
-  } catch (error: any) {
-    console.error('Error setting amps:', describeError(error));
-    throw error;
-  }
 };
 
 export const flashLights = async (): Promise<boolean> => {

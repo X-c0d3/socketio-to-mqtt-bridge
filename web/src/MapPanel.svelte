@@ -145,15 +145,15 @@
 </script>
 
 <section class="panel" aria-label={t('Car location')}>
-  <div class="top">
+  <div class={['top', { car: view === 'car' }]}>
     <h2>{t(view === 'car' ? 'Car status' : 'Car location')}</h2>
-    {#if place}<p class="muted num">{label}</p>{/if}
-    {#if distance}<strong class="num"><span class="muted">{t('From home')}</span> {distance}</strong>{/if}
+    {#if place}<p class="muted num">{view === 'car' && moving && !stale ? t('Driving') : label}</p>{/if}
+    {#if distance && view !== 'car'}<strong class="num"><span class="muted">{t('From home')}</span> {distance}</strong>{/if}
     {#if link && view !== 'car'}<a href={link} target="_blank" rel="noreferrer">{t('Open map')}</a>{/if}
   </div>
   <div class={['map', { car: view === 'car' }]}>
     {#if view === 'car'}
-      <CarView {car} {charger} {stale} {distance} />
+      <CarView {car} {charger} {stale} />
     {:else if place}
       <div class="canvas" role="group" aria-label={t('Map of the car')} bind:this={container}></div>
       {#if !following}<button class="follow" onclick={() => (following = true)}>{t('Follow the car')}</button>{/if}
@@ -211,6 +211,7 @@
   .views button { border: 0; border-radius: 999px; padding: .2rem .7rem; background: none; color: var(--muted); font-size: .84rem; }
   .views button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
   /* In the card's header, because the car view uses the whole area. */
+  .top.car { padding-right: 13.2rem; }
   .map.car .views { top: -2.35rem; background: none; }
   /* Room for the longest list, while charging. */
   .map.car { min-height: 23rem; }

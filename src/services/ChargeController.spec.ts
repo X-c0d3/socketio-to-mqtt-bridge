@@ -518,9 +518,10 @@ test('a command from the web counts toward the quota, also before any telemetry'
   assert.deepEqual(state.commands, ['wake_up']);
   assert.deepEqual(state.saved, [8]);
   assert.equal(controller.getCounter(), 8);
+  assert.equal(await controller.sendCommand('trunk_rear'), null);
   state.refusal = 'complete';
   assert.equal(await controller.sendCommand('charge_start'), 'The car refused: complete');
-  assert.equal(controller.getCounter(), 9);
+  assert.equal(controller.getCounter(), 10);
 });
 
 test('a command from the web is not sent without quota or a token, or beside another one', async () => {

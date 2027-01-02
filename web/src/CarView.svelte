@@ -1,20 +1,47 @@
 <script lang="ts">
-  import type { Status } from './bridge.svelte';
+  import type { CarCorner } from '../../src/types/CarOpenings';
+  import { bridge, type Status } from './bridge.svelte';
   import CarCommand from './CarCommand.svelte';
+  import { carCommand } from './commandState.svelte';
+  import TrunkButtons from './TrunkButtons.svelte';
   import { fixed } from './format';
   import { power } from './energy';
   import { locale, t } from './i18n.svelte';
   import { MDI } from './mdi';
 
-  let { car, charger, stale, distance }: { car: Status['car']; charger: Status['charger']; stale: boolean; distance: string } = $props();
+  let { car, charger, stale }: { car: Status['car']; charger: Status['charger']; stale: boolean } = $props();
 
-  let message = $state<{ text: string; bad: boolean } | null>(null); // the answer to a button
+  const message = $derived(carCommand.message); // the answer to a button
   const soc = $derived(car?.soc ?? null);
   const charging = $derived(/^charging/i.test(car?.status ?? ''));
-  const closed = $derived(car?.doorsOpen === false);
+  const commands = $derived(bridge.status?.commands);
+  // As on the Home Assistant card: the driver's side is on the left.
+  const CORNERS: { id: CarCorner; place: string; door: string; window: string }[] = [
+    { id: 'driverFront', place: 'front left', door: 'M76 300 36 298 40 552H70', window: 'M70 345 92 400 110 560H68Z' },
+    { id: 'passengerFront', place: 'front right', door: 'M424 300 463 298 461 552H432', window: 'M430 345 406 400 388 560H432Z' },
+    { id: 'driverRear', place: 'rear left', door: 'M70 552H40L42 774 94 770', window: 'M68 560H110L112 835 92 770Z' },
+    { id: 'passengerRear', place: 'rear right', door: 'M432 552H461L463 774 410 770', window: 'M432 560H388L396 835 410 770Z' },
+  ];
+  // TeslaMate's page knows only all doors together: closed is true for each one, open is not.
+  const corners = $derived(CORNERS.map((corner) => ({
+    ...corner,
+    doorOpen: car?.openings.doors[corner.id] ?? (car?.doorsOpen === false ? false : null),
+    windowOpen: car?.openings.windows[corner.id] ?? (car?.windowsOpen === false ? false : null),
+  })));
+  const someDoorOpen = $derived(!!car?.doorsOpen && corners.every(({ doorOpen }) => doorOpen === null));
+  const someWindowOpen = $derived(!!car?.windowsOpen && corners.every(({ windowOpen }) => windowOpen === null));
+  const anyWindowOpen = $derived(someWindowOpen || corners.some(({ windowOpen }) => windowOpen));
   // The Wall Connector knows more than TeslaMate, but only about a car that charges from it.
   const atWall = $derived(charging && charger?.charging ? charger : null);
   const driving = $derived((car?.speedKmh ?? 0) > 0);
+  // By user decision only while the car moves, which is also the only time the bridge measures it. Less is GPS noise.
+  const NEAR_HOME_KM = 0.003;
+  const distance = $derived.by(() => {
+    const km = car?.distanceFromHomeKm ?? null;
+    if (km === null || km < NEAR_HOME_KM || !driving) return '';
+    return km < 1 ? `${Math.round(km * 1000)} m` : `${fixed(km)} km`;
+  });
+  const directions = $derived(car && car.lat !== null && car.lng !== null ? `https://www.google.com/maps/dir/?api=1&destination=${car.lat},${car.lng}` : undefined);
   const chargePower = $derived(atWall ? `${power(((atWall.amps ?? 0) * (atWall.volts ?? 230)) / 1000).join(' ')} / ${fixed(atWall.amps, 0)} A` : car?.chargerPower || '');
   const charged = $derived(atWall?.sessionWh ? `${fixed(atWall.sessionWh / 1000, 2)} kWh` : car?.charged || '');
   // TeslaMate knows the lock whenever it knows the doors.
@@ -36,12 +63,10 @@
   <div class="side left">
     <div class="info">
       <p class={['status', { bad: message?.bad }]} role="status">{@render icon(MDI.bolt)}<span>{message?.text ?? (car?.status || t('No data'))}</span></p>
-      {#if driving}
-        <p>{t('Speed')}: <b class="red">{fixed(car?.speedKmh, 0)} km/h</b></p>
-        {#if distance}<p>{t('From home')}: <b class="blue">{distance}</b></p>{/if}
-      {/if}
       <p>{t('Mileage')}: {car && car.mileageKm > 0 ? car.mileageKm.toLocaleString('en-US') : '–'} km</p>
       <p>{t('Range')}: {fixed(car?.rangeKm, 0)} km</p>
+      {#if distance}<p><a href={directions} target="_blank" rel="noreferrer" title={t('Directions to the car')}>{t('From home')}: {distance}</a></p>{/if}
+      {#if driving && car?.road}<p class="road" title={car.road}>{car.road}</p>{/if}
       {#if charging && charged}<p>{t('Charged')}: <b class="blue">{charged}</b></p>{/if}
     </div>
     <div class="info">
@@ -49,27 +74,30 @@
         {#if chargePower}<p><b class="blue">{chargePower}</b></p>{/if}
         {#if car?.remainingTime}<p>{t('Time left')}<br /><b class="blue">{car.remainingTime}</b></p>{/if}
       {/if}
-      {#if car}<CarCommand {car} {charger} {stale} bind:message />{/if}
+      {#if driving}<p class="speed red"><b>{fixed(car?.speedKmh, 0)}</b> km/h</p><p><b>{t('Speed')}</b></p>{/if}
+      {#if car}<CarCommand {car} {charger} {stale} />{/if}
     </div>
   </div>
   <div class="middle">
     <!-- The shapes lie over the picture and use its pixels. -->
     <svg class="car" viewBox="0 0 500 1030" aria-hidden="true">
       <image href="/model-y-juniper.webp" width="500" height="1030" />
-      {#if car?.windowsOpen}<path class="window" d="M70 345 92 400 110 560 112 835 92 770 68 560ZM430 345 406 400 388 560 396 835 410 770 432 560Z" />{/if}
-      {#if car?.doorsOpen}<path class="door" d="M76 300 36 298 40 552 42 774 94 770M40 552H70M424 300 463 298 461 552 463 774 410 770M461 552H432" />{/if}
+      {#each corners as { id, door, window, doorOpen, windowOpen } (id)}
+        {#if windowOpen || someWindowOpen}<path class="window" d={window} />{/if}
+        {#if doorOpen || someDoorOpen}<path class="door" d={door} />{/if}
+      {/each}
       {#if warm}<text x="248" y="590">{fixed(car?.insideC)}°C</text><text class="small" x="248" y="640">{t('cabin temp')}</text>{/if}
       {#if car?.pluggedIn}<circle class={{ charging }} cx="52" cy="872" r="18" />{/if}
     </svg>
-    <!-- TeslaMate reports all doors together: closed is true for each one, open is not. -->
-    {#if closed}
-      {#each ['front left', 'front right', 'rear left', 'rear right'] as place (place)}<p class={['label', place]}>{t('Closed')}{@render icon(MDI.doorLock)}</p>{/each}
-    {:else if car?.doorsOpen}
-      <p class="label front left orange"><b>{t('Doors open')}</b>{@render icon(MDI.door)}</p>
-    {/if}
-    {#if car?.windowsOpen}<p class={['label left orange', closed ? 'between' : 'rear']}><b>{t('Windows open')}</b></p>{/if}
+    {#if car}<TrunkButtons {car} {stale} />{/if}
+    {#each corners as { id, place, doorOpen } (id)}
+      {#if doorOpen !== null}<p class={['label', place, { orange: doorOpen }]}>{#if doorOpen}<b>{t('Opened')}</b>{:else}{t('Closed')}{/if}{@render icon(doorOpen ? MDI.door : MDI.doorLock)}</p>{/if}
+    {/each}
+    {#if someDoorOpen}<p class="label front left orange"><b>{t('Doors open')}</b>{@render icon(MDI.door)}</p>{/if}
+    {#if anyWindowOpen}<p class={['label left orange', someDoorOpen ? 'rear' : 'between']}><b>{t('Windows open')}</b></p>{/if}
   </div>
   <div class="side right">
+    {#if commands?.used}<p class="count"><b>FleetAPI Count</b><span>{@render icon(MDI.link)}<b class="red">{commands.used}/{commands.limit}</b></span></p>{/if}
     <div class="info">
       <p class="icons">
         {#if car?.climateOn}<span class="blue">{@render icon(MDI.fan, t('Climate on'))}</span>{/if}
@@ -101,6 +129,7 @@
   .stale > * { opacity: .5; }
   p { margin: 0; }
   b { font-weight: 700; }
+  a { color: #1976d2; }
   .blue { color: #039be5; }
   .red { color: #f00; }
   .orange { color: #c75b00; }
@@ -113,6 +142,13 @@
   .status .icon { color: #44739e; }
   .status.bad { color: #c00; white-space: normal; }
   .left .info:last-child { gap: .35rem; padding-bottom: .5rem; }
+  .road { max-width: 9.5rem; overflow: hidden; text-overflow: ellipsis; color: green; }
+  .speed { line-height: 1; }
+  .speed b { font-size: 2.4em; }
+  /* Between the labels of the front and the rear door. */
+  .count { position: absolute; top: 41.5%; right: .9rem; display: grid; justify-items: end; font-size: .88em; line-height: 1.15; }
+  .count span { display: flex; align-items: center; gap: .15rem; font-size: 1.15em; }
+  .count .icon { width: 1.2rem; height: 1.2rem; color: green; }
   .icons { display: flex; align-items: center; gap: .4rem; line-height: 1.15; }
   .icons span { display: flex; align-items: center; }
   .icons + .icons { gap: .1rem; margin-top: .3rem; }

@@ -9,7 +9,7 @@ import net from 'net';
 import io from 'socket.io-client';
 import mqtt from 'mqtt';
 import { AppConfig } from './constants/Constants';
-import { publishStatus, recordBattery, recordInverter, recordMaxSky, recordPowerBackup, setMqttConnected, setSocketConnected } from './services/BridgeStatus';
+import { carOpenings, publishStatus, recordBattery, recordInverter, recordMaxSky, recordPowerBackup, setMqttConnected, setSocketConnected } from './services/BridgeStatus';
 import { createChargeCompleteNotifier } from './services/ChargeCompleteNotifier';
 import { getFleetApiCounter, solarChargingControl } from './services/ChargeControl';
 import { startDeviceWatch } from './services/DeviceWatch';
@@ -61,14 +61,25 @@ mqttClient.on('connect', () => {
   mqttClient.subscribe(MAXSKY_TOPIC, (err) => {
     if (err) console.warn('MaxSky subscription failed:', err.message);
   });
+  mqttClient.subscribe(carOpenings.topics, (err) => {
+    if (err) console.warn('TeslaMate subscription failed:', err.message);
+  });
 });
 mqttClient.on('message', (topic, message, packet) => {
+  // Retained ones count here: TeslaMate sends these only on a change.
+  if (carOpenings.record(topic, message.toString())) {
+    publishStatus();
+    return;
+  }
   // A retained message may be old; the next live one follows within seconds.
   if (topic !== MAXSKY_TOPIC || packet.retain) return;
   const values = parseMaxSky(message.toString());
   if (values) recordMaxSky(values);
 });
-mqttClient.on('close', () => setMqttConnected(false));
+mqttClient.on('close', () => {
+  carOpenings.clear();
+  setMqttConnected(false);
+});
 mqttClient.on('error', (err) => console.error('MQTT error:', err.message));
 
 // Socket.IO Client

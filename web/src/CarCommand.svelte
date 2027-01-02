@@ -1,69 +1,29 @@
 <script lang="ts">
   import type { CarCommand } from '../../src/types/CarCommand';
-  import { bridge, sendCarCommand, type Status } from './bridge.svelte';
-  import { askConfirm } from './confirm.svelte';
+  import { bridge, type Status } from './bridge.svelte';
+  import { carCommand, pressCarCommand } from './commandState.svelte';
   import { t, type Phrase } from './i18n.svelte';
 
-  let { car, charger, stale, message = $bindable(null) }: {
-    car: NonNullable<Status['car']>; charger: Status['charger']; stale: boolean; message?: { text: string; bad: boolean } | null;
-  } = $props();
+  let { car, charger, stale }: { car: NonNullable<Status['car']>; charger: Status['charger']; stale: boolean } = $props();
 
-  const LABELS: Record<CarCommand, { button: Phrase; label: Phrase; question: Phrase }> = {
-    wake_up: { button: 'WAKE UP', label: 'Wake up', question: 'Wake up the car?' },
-    charge_start: { button: 'START', label: 'Start charging', question: 'Start charging?' },
-    charge_stop: { button: 'STOP', label: 'Stop charging', question: 'Stop charging?' },
-  };
-  // TeslaMate needs a while to notice the change; until then a second press would only cost another command.
-  const FOLLOW_MS = 30000;
-  const MESSAGE_MS = 8000;
-
+  const LABELS: Partial<Record<CarCommand, Phrase>> = { wake_up: 'WAKE UP', charge_start: 'START', charge_stop: 'STOP' };
   // The same conditions as on the Home Assistant card; a car that is full cannot start.
   const command = $derived.by((): CarCommand | null => {
     if (/^charging/i.test(car.status)) return 'charge_stop';
     if (!car.online) return 'wake_up';
     return (car.pluggedIn || charger?.connected) && car.soc < (car.chargeLimit || 100) ? 'charge_start' : null;
   });
-  let sending = $state(false);
-  let sent = $state<CarCommand | null>(null);
-  let messageTimer: ReturnType<typeof setTimeout> | undefined;
-  let sentTimer: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => {
-    clearTimeout(messageTimer);
-    clearTimeout(sentTimer);
-    message = null;
-  });
-
-  const commands = $derived(bridge.status?.commands);
   const enabled = $derived(!!bridge.status?.commandsEnabled);
-
-  const press = async (pressed: CarCommand) => {
-    const confirmed = await askConfirm({
-      title: t(LABELS[pressed].question),
-      text: t('Sends a command to the real car. It counts toward the daily limit ({used} of {limit} used).', { used: commands?.used ?? 0, limit: commands?.limit ?? 0 }),
-      action: t(LABELS[pressed].label),
-    });
-    // The car may have changed while the question was open.
-    if (!confirmed || command !== pressed) return;
-    sending = true;
-    const error = await sendCarCommand(pressed);
-    sending = false;
-    message = error ? { text: error, bad: true } : { text: t('Sent. Waiting for the car…'), bad: false };
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => (message = null), MESSAGE_MS);
-    if (error) return;
-    sent = pressed;
-    clearTimeout(sentTimer);
-    sentTimer = setTimeout(() => (sent = null), FOLLOW_MS);
-  };
+  const press = (pressed: CarCommand) => void pressCarCommand(pressed, () => command === pressed);
 </script>
 
 {#if command}
   <button
     class={command}
-    disabled={!enabled || stale || sending || sent === command}
+    disabled={!enabled || stale || !!carCommand.sending || carCommand.sent[command]}
     title={enabled ? undefined : t('Charging commands are off on this machine (TESLA_COMMANDS)')}
     onclick={() => press(command)}
-  >{sending ? t('Sending…') : t(LABELS[command].button)}</button>
+  >{carCommand.sending === command ? t('Sending…') : t(LABELS[command]!)}</button>
 {/if}
 
 <style>

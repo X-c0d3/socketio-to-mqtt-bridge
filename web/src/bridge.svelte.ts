@@ -1,4 +1,5 @@
 import type { CarCommand } from '../../src/types/CarCommand';
+import type { CarOpenings } from '../../src/types/CarOpenings';
 import { t } from './i18n.svelte';
 import type { HistoryPoint } from '../../src/services/History';
 import type { EnergyReport } from '../../src/types/Energy';
@@ -37,6 +38,7 @@ export interface Status {
     online: boolean;
     doorsOpen: boolean | null;
     windowsOpen: boolean | null;
+    openings: CarOpenings;
     sentryMode: boolean | null;
     climateOn: boolean | null;
     version: string;

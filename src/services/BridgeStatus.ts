@@ -13,6 +13,7 @@ import { AppConfig } from '../constants/Constants';
 import { Position } from '../types/Place';
 import { TeslaMateResponse } from '../types/TeslaMateResponse';
 import { isAtHome } from '../util/Helper';
+import { createCarOpenings } from './CarOpenings';
 
 const numberOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
@@ -51,6 +52,8 @@ let inverter: { gridKw: number | null; pvKw: number | null; state: Record<string
 let battery: { soc: number | null; powerW: number | null; isDischarging: boolean; state: Record<string, unknown>; device: Record<string, unknown>; at: number } | null = null;
 let maxSky: { values: MaxSkyValues; at: number } | null = null;
 let powerBackup: { ac: Record<string, unknown>; charger: Record<string, unknown>; at: number } | null = null;
+
+export const carOpenings = createCarOpenings(AppConfig.TESLAMATE_MQTT_TOPIC);
 
 export const statusEvents = new EventEmitter();
 statusEvents.setMaxListeners(0);
@@ -129,6 +132,7 @@ export const getBridgeStatus = () => {
       online: teslaMate.isOnline,
       doorsOpen: teslaMate.doorsOpen,
       windowsOpen: teslaMate.windowsOpen,
+      openings: carOpenings.get(),
       sentryMode: teslaMate.sentryMode,
       climateOn: teslaMate.climateOn,
       version: teslaMate.version,

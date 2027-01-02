@@ -34,6 +34,7 @@ const AppConfig = {
 
   TESLA_WALLCONNECTOR_URL: process.env.TESLA_WALLCONNECTOR_URL,
   TESLAMATE_URL: process.env.TESLAMATE_URL,
+  TESLAMATE_MQTT_TOPIC: process.env.TESLAMATE_MQTT_TOPIC || 'teslamate/cars/1', // on the same broker
   WEB_PASSWORD: process.env.WEB_PASSWORD,
   WEB_PORT: Number(process.env.WEB_PORT || 3080),
 

@@ -27,9 +27,10 @@ log files, so `docker logs` is unavailable; if the UI does not start, run
 
 The car card switches between a road map, a satellite map, and the car itself (lock, doors, windows, Sentry,
 temperatures, charge); the browser remembers the choice. The car view has a button to wake the car, or to start or
-stop charging. Each press asks first, sends one Fleet API command to the real car, and counts toward
-`maxDailyCommands`. Without a login, anyone on your network can use these buttons. TeslaMate reports only
-whether any door is open, so the page cannot tell which one.
+stop charging, and two to move the trunk and to open the front trunk (not while driving, and only while the car is awake). Each press asks first, sends one Fleet API command to the real car, and counts toward
+`maxDailyCommands`. Without a login, anyone on your network can use these buttons. Which door, window, or trunk
+is open comes from TeslaMate's MQTT topics on the same broker (`TESLAMATE_MQTT_TOPIC`, default `teslamate/cars/1`;
+the number is the car's id in TeslaMate). Without them the page knows only whether any door or window is open.
 
 The MaxSky card reads `<MQTT_TOPIC_BASE>/SOLAR_OF_THINGS/state` from the MQTT broker and is
 hidden when nothing is published there. With it, "Solar" is the panels' own power; without
