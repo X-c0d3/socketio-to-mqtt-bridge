@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { t, type Phrase } from './i18n.svelte';
-  import { saveSettings, type Settings } from './bridge.svelte';
+  import { locale, t, type Phrase } from './i18n.svelte';
+  import { loadFtRate, saveSettings, type Settings } from './bridge.svelte';
   import { askConfirm } from './confirm.svelte';
+  import { bangkokDate, billingPeriod } from '../../src/services/ElectricityBill';
+  import type { FtRate } from '../../src/types/FtRate';
   import HolidayEditor from './HolidayEditor.svelte';
   import Icon, { type IconName } from './Icon.svelte';
 
@@ -38,7 +40,7 @@
     { title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
       { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
     ] },
-    { title: 'Electricity bill', hint: 'Rates before VAT, the same for PEA and MEA homes; changes also apply to past days', icon: 'bill', fields: [
+    { title: 'Electricity bill', hint: 'Rates before VAT, the same for PEA and MEA homes; changes count from the running bill', icon: 'bill', fields: [
       { key: 'touPeakRate', label: 'On-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'touOffPeakRate', label: 'Off-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'tierLimit1', label: 'Tier 1 up to', unit: 'units', min: 1, max: 100000, tariff: 'tiered' },
@@ -74,6 +76,30 @@
   });
   const changeCount = $derived(Object.keys(changes).length);
 
+  let fetchedFt: FtRate | null = null;
+  // Fills in the Ft that PEA publishes; the user still has to save it.
+  let ft = $state<{ loading: boolean; text: string; bad: boolean }>({ loading: false, text: '', bad: false });
+  const updateFt = async () => {
+    ft = { loading: true, text: '', bad: false };
+    const answer = await loadFtRate();
+    if ('error' in answer) {
+      ft = { loading: false, text: answer.error, bad: true };
+      return;
+    }
+    const { rate, from, to } = answer;
+    const month = (value: string, year = false) => new Date(`${value}-01T00:00:00Z`).toLocaleDateString(locale.language === 'th' ? 'th-TH' : 'en-GB', { timeZone: 'UTC', month: 'short', ...(year && { year: 'numeric' }) });
+    const found = `${rate} THB · ${month(from)} – ${month(to, true)}`;
+    // PEA publishes the next Ft before it starts. A bill is named after the month in which it ends.
+    const bill = billingPeriod(bangkokDate(Date.now()), settings.billingDay).to.slice(0, 7);
+    if (bill < from || bill > to) {
+      ft = { loading: false, text: `${found}: ${t('not for the running bill, so it was not filled in')}`, bad: true };
+      return;
+    }
+    form.ftRate = rate;
+    fetchedFt = answer;
+    ft = { loading: false, text: `${found}: ${rate === settings.ftRate ? t('already in use') : t('filled in; press Save to use it')}`, bad: false };
+  };
+
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     if ((changes.maxDailyCommands ?? 0) > FREE_DAILY_COMMANDS
@@ -83,7 +109,7 @@
         action: t('Save'),
       }))) return;
     busy = true;
-    const error = await saveSettings(changes);
+    const error = await saveSettings(fetchedFt && changes.ftRate === fetchedFt.rate ? { ...changes, ftFrom: fetchedFt.from } : changes);
     busy = false;
     message = error ? { text: `${t('Could not save')}: ${error}`, bad: true } : { text: t('Saved and in effect'), bad: false };
   };
@@ -106,6 +132,12 @@
               <span class="entry num"><input type="number" required {min} {max} step={step ?? 1} bind:value={form[key]} />{#if unit}<span class="unit">{t(unit)}</span>{/if}</span>
             </label>
           {/each}
+          {#if group.icon === 'bill'}
+            <div class="ft">
+              <p class={ft.bad ? 'error' : 'muted'} role="status">{ft.text || t('Ft changes every four months')}</p>
+              <button type="button" disabled={ft.loading} onclick={updateFt}>{ft.loading ? t('Checking…') : t('Get Ft from PEA')}</button>
+            </div>
+          {/if}
           {#if group.icon === 'bill' && form.tariffMode === 'tou'}
             <HolidayEditor bind:value={form.offPeakDays} changed={'offPeakDays' in changes} />
           {/if}
@@ -133,6 +165,9 @@
   .tariffs.changed { border-color: var(--g-orange); }
   .tariffs button { flex: 1; padding: .35rem .6rem; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: .9rem; }
   .tariffs button[aria-pressed='true'] { background: var(--raised); color: var(--text); font-weight: 600; }
+  .ft { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-size: .85rem; line-height: 1.35; }
+  .ft button { flex: none; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); font-size: .85rem; }
+  .ft button:hover:enabled { border-color: #5c5c5c; }
   .wide { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .name { display: flex; align-items: center; gap: .5rem; font-size: .88rem; line-height: 1.35; color: #cfcfcf; }
   .name i { flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; font-style: normal; font-weight: 700; font-size: .85rem; }

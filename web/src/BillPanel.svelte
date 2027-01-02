@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { addBills, bangkokDate, billPeriods, currentBill, type Bill } from '../../src/services/ElectricityBill';
+  import { addBills, bangkokDate, billPeriods, currentBill, tariffOn, type Bill } from '../../src/services/ElectricityBill';
+  import type { PastRates } from '../../src/types/Settings';
   import type { EnergyReport } from '../../src/types/Energy';
   import { loadEnergy, type Settings } from './bridge.svelte';
   import { power, type Energy } from './energy';
@@ -9,7 +10,7 @@
   import Icon from './Icon.svelte';
   import PowerHistory from './PowerHistory.svelte';
 
-  let { settings, now, energy }: { settings: Settings; now: number; energy: Energy } = $props();
+  let { settings, pastRates, now, energy }: { settings: Settings; pastRates: PastRates[]; now: number; energy: Energy } = $props();
 
   const UNITS: ['day' | 'month', Phrase][] = [['day', 'Daily'], ['month', 'Monthly']];
   let unit = $state<'day' | 'month'>('day');
@@ -37,12 +38,15 @@
   const amps = (kw: number | null) => (kw === null || !energy.gridVolts ? null : (kw * 1000) / energy.gridVolts);
 
   const today = $derived(bangkokDate(now));
-  const periods = $derived(billPeriods(report?.days ?? [], unit, unit === 'day' ? 7 : 6, today, settings));
-  const current = $derived(report?.since ? currentBill(report.days, report.since, today, settings) : null);
+  const tariff = $derived({ ...settings, past: pastRates });
+  const periods = $derived(billPeriods(report?.days ?? [], unit, unit === 'day' ? 7 : 6, today, tariff));
+  const current = $derived(report?.since ? currentBill(report.days, report.since, today, tariff) : null);
   const chosen = $derived(periods.find(({ from }) => from === selected));
   const shown = $derived(chosen ? [chosen] : periods);
   const grid = $derived(addBills(shown.map((period) => period.grid)));
   const load = $derived(addBills(shown.map((period) => period.load)));
+  // On-Peak and Off-Peak are known for every day, tiers only for the days with that tariff.
+  const tiered = $derived(shown.every(({ to }) => tariffOn(to, tariff).tariffMode === 'tiered'));
   const saved = $derived(load.total - grid.total);
   const top = $derived(Math.max(1, ...periods.flatMap((period) => [period.grid.total, period.load.total])));
 
@@ -54,7 +58,7 @@
   // A bill is named after the month in which it ends.
   const name = (period: { to: string }) => (unit === 'day' ? date(period.to) : date(period.to, { month: 'short' }));
   const rows = (bill: Bill): [Phrase, string, Phrase][] => [
-    ...(settings.tariffMode === 'tiered'
+    ...(tiered
       ? [['Tier 1', amount(bill.tier1Kwh, 1), 'units'], ['Tier 2', amount(bill.tier2Kwh, 1), 'units'], ['Tier 3', amount(bill.tier3Kwh, 1), 'units']] as [Phrase, string, Phrase][]
       : [['On-Peak', amount(bill.peakKwh, 1), 'units'], ['Off-Peak', amount(bill.offPeakKwh, 1), 'units']] as [Phrase, string, Phrase][]),
     ['Energy charge', amount(bill.energy), 'THB'],

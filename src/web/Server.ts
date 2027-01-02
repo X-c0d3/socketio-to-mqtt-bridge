@@ -9,6 +9,8 @@ import { CAR_COMMANDS, CarCommand } from '../types/CarCommand';
 import { Settings } from '../types/Settings';
 import { LogBuffer, LogEntry } from '../util/LogBuffer';
 import { Auth } from './Auth';
+import { FtRate } from '../types/FtRate';
+import { describeError } from '../util/SafeError';
 
 const COOKIE_NAME = 'mqtt_bridge_session';
 const MAX_STREAMS = 20;
@@ -24,6 +26,8 @@ export interface WebServerOptions {
   getStatus: () => object;
   getHistory: () => object[];
   getEnergy: () => object;
+  getFtRate: () => Promise<FtRate | null>; // from the utility's page; null when it cannot be read
+  onSettingsChanged: (before: Settings, after: Settings, ftFrom: string | null) => void;
   onChargeRequest: () => void;
   onCarCommand: (command: CarCommand) => Promise<string | null>; // an error, or null
 }
@@ -106,18 +110,35 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
 
   app.get('/api/energy', { preHandler: requireLogin }, async () => options.getEnergy());
 
+  // Only reads; the user saves the rate with the other settings.
+  app.get('/api/ft-rate', { preHandler: requireLogin }, async (_request, reply) => {
+    try {
+      const rate = await options.getFtRate();
+      return rate ?? reply.code(502).send({ error: 'The PEA page has changed; enter the Ft by hand' });
+    } catch (error: unknown) {
+      console.warn('⚠️ Could not read the Ft from PEA:', describeError(error));
+      return reply.code(502).send({ error: 'Cannot reach the PEA website' });
+    }
+  });
+
   app.delete('/api/logs', { preHandler: requireLogin }, async () => {
     logs.clear();
     return { ok: true };
   });
 
-  app.patch<{ Body: Partial<Settings> }>('/api/settings', { preHandler: requireLogin }, async (request, reply) => {
-    const patch = request.body;
-    if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
+  // ftFrom (YYYY-MM) is the first month of a new Ft; it is not a setting.
+  app.patch<{ Body: Partial<Settings> & { ftFrom?: unknown } }>('/api/settings', { preHandler: requireLogin }, async (request, reply) => {
+    if (typeof request.body !== 'object' || request.body === null || Array.isArray(request.body)) {
       return reply.code(400).send({ error: 'Expected a JSON object' });
     }
+    const { ftFrom, ...patch } = request.body;
+    if (ftFrom !== undefined && !(typeof ftFrom === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(ftFrom))) {
+      return reply.code(400).send({ error: 'invalid value for "ftFrom"' });
+    }
     try {
+      const before = settings.get();
       const saved = settings.update(patch);
+      options.onSettingsChanged(before, saved, ftFrom ?? null);
       if ('chargeMode' in patch || 'bypassAmps' in patch) options.onChargeRequest();
       console.log('Settings changed from the web:', JSON.stringify(patch));
       statusEvents.emit('change');

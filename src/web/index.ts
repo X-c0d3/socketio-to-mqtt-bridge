@@ -3,8 +3,10 @@ import { AppConfig } from '../constants/Constants';
 import { getBridgeStatus, statusEvents, updateCarPlace } from '../services/BridgeStatus';
 import { rearmChargeCommand, sendWebCommand } from '../services/ChargeControl';
 import { energyMeter } from '../services/EnergyMeter';
+import { fetchFtRate } from '../services/FtRate';
 import { history } from '../services/History';
 import { settingsStore } from '../services/Settings';
+import { tariffHistory } from '../services/TariffHistory';
 import { logBuffer } from '../util/LogBuffer';
 import { describeError } from '../util/SafeError';
 import { createWebServer } from './Server';
@@ -31,6 +33,8 @@ export const startWebServer = async (): Promise<void> => {
       },
       getHistory: () => history.all(),
       getEnergy: () => energyMeter.report(),
+      getFtRate: fetchFtRate,
+      onSettingsChanged: (before, after, ftFrom) => tariffHistory.settingsChanged(before, after, ftFrom),
       onChargeRequest: rearmChargeCommand,
       onCarCommand: sendWebCommand,
     });

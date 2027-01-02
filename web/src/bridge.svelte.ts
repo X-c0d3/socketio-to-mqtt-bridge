@@ -1,4 +1,6 @@
 import type { CarCommand } from '../../src/types/CarCommand';
+import type { PastRates } from '../../src/types/Settings';
+import type { FtRate } from '../../src/types/FtRate';
 import type { CarOpenings } from '../../src/types/CarOpenings';
 import { t } from './i18n.svelte';
 import type { HistoryPoint } from '../../src/services/History';
@@ -75,6 +77,7 @@ export interface Status {
   fleetToken: { expiresAt: number; refreshedAt: number | null; lastUpdateAt: number | null; renewal: boolean; failure: { attempts: number; retryAt: number } | null } | null;
   settings: Settings;
   settingsError: string | null;
+  pastRates: PastRates[]; // of finished bills
   loginRequired: boolean;
 }
 
@@ -209,6 +212,15 @@ export const logout = async (): Promise<void> => {
   }
 };
 
+export const loadFtRate = async (): Promise<FtRate | { error: string }> => {
+  try {
+    const response = await request('GET', '/api/ft-rate');
+    return await response.json();
+  } catch {
+    return { error: t('Cannot reach the bridge') };
+  }
+};
+
 // Returns an error message, or null when the car accepted the command.
 export const sendCarCommand = async (command: CarCommand): Promise<string | null> => {
   try {
@@ -219,7 +231,7 @@ export const sendCarCommand = async (command: CarCommand): Promise<string | null
   }
 };
 
-export const saveSettings = async (patch: Partial<Settings>): Promise<string | null> => {
+export const saveSettings = async (patch: Partial<Settings> & { ftFrom?: string }): Promise<string | null> => {
   try {
     const response = await request('PATCH', '/api/settings', patch);
     const body = await response.json();

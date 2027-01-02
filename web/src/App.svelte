@@ -95,7 +95,7 @@
         </div>
       </div>
       <div class={['side', { aligned: rowsHeight !== null }]} style:--rows={`${rowsHeight ?? 0}px`}>
-        {#if !logsOpen}<BillPanel settings={status.settings} {now} {energy} />{/if}
+        {#if !logsOpen}<BillPanel settings={status.settings} pastRates={status.pastRates} {now} {energy} />{/if}
         <Logs bind:open={logsOpen} />
       </div>
     </main>

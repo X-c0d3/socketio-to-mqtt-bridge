@@ -41,3 +41,8 @@ export interface Settings {
   billingDay: number; // day of the month on which a new billing period starts
   offPeakDays: string; // holidays besides weekends: MM-DD (every year) or YYYY-MM-DD, separated by commas
 }
+
+// The settings that are kept per bill, and those of finished bills: valid for the days before `before` (YYYY-MM-DD).
+// The holidays are not among them, because a correction should reach past days.
+export type Rates = Pick<Settings, 'tariffMode' | 'tierLimit1' | 'tierLimit2' | 'tierRate1' | 'tierRate2' | 'tierRate3' | 'touPeakRate' | 'touOffPeakRate' | 'ftRate' | 'serviceCharge' | 'vatPercent'>;
+export type PastRates = Rates & { before: string };

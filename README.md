@@ -146,9 +146,15 @@ changes apply without a restart, and omitted keys keep their defaults:
 
 The default rates are those of homes at low voltage, which are the same for PEA (provinces) and MEA (Bangkok,
 Nonthaburi, Samut Prakan), so there is no utility to choose (checked January 2027 against the
-[PEA tariff](https://www.pea.co.th/our-services/tariff)). Ft changes every four months: update `ftRate` then. The tiered
+[PEA tariff](https://www.pea.co.th/our-services/tariff)). Ft changes every four months: press "Get Ft from PEA" in the settings, which reads it from the
+[PEA website](https://www.pea.co.th/our-services/tariff/ft), and save. There is no official API, and the other rates have to be entered by hand. The tiered
 tariff for homes that use up to 150 kWh a month (type 1.1.1, lower first tiers and a service charge of 8.19 THB) is
 not calculated separately.
+
+New rates count from the running bill. Finished bills keep the rates they had, which are stored in
+`data/tariffs.json`; an Ft read from PEA counts from the bill of its first month, even if you save it later. This works for
+changes saved in the web UI, not for edits of `settings.json`. Holidays and the billing day apply to all days. To
+calculate all bills with the present rates, stop the bridge and delete `data/tariffs.json`.
 
 Amps must be 5-32. Only use values that your car, breaker, and wiring support.
 An invalid edit is ignored; an invalid file at startup means Bypass until fixed.

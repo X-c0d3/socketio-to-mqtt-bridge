@@ -14,6 +14,7 @@ import { Position } from '../types/Place';
 import { TeslaMateResponse } from '../types/TeslaMateResponse';
 import { isAtHome } from '../util/Helper';
 import { createCarOpenings } from './CarOpenings';
+import { tariffHistory } from './TariffHistory';
 
 const numberOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
@@ -171,5 +172,6 @@ export const getBridgeStatus = () => {
     fleetToken: getFleetTokenInfo(),
     settings,
     settingsError: settingsStore.getError(),
+    pastRates: tariffHistory.get(),
   };
 };

@@ -8,5 +8,6 @@ dist
 token.json
 data/settings.json
 data/energy.json*
+data/tariffs.json*
 data/osrm/
 data/osrm-bangkok/

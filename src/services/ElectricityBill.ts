@@ -1,8 +1,8 @@
 import type { DayEnergy } from '../types/Energy';
-import type { Settings } from '../types/Settings';
+import type { PastRates, Rates, Settings } from '../types/Settings';
 
 // Pure calculations, shared with the web UI.
-export type Tariff = Pick<Settings, 'tariffMode' | 'tierLimit1' | 'tierLimit2' | 'tierRate1' | 'tierRate2' | 'tierRate3' | 'touPeakRate' | 'touOffPeakRate' | 'ftRate' | 'serviceCharge' | 'vatPercent' | 'billingDay' | 'offPeakDays'>;
+export type Tariff = Rates & Pick<Settings, 'billingDay' | 'offPeakDays'> & { past?: PastRates[] }; // past: oldest first
 
 export interface Bill {
   peakKwh: number;
@@ -43,6 +43,34 @@ export const billingPeriod = (date: string, billingDay: number, back = 0): { fro
   return { from: isoDate(year, startMonth, billingDay), to: isoDate(year, startMonth + 1, billingDay - 1) };
 };
 
+// The bill that is named after a month (YYYY-MM): the one that ends in it.
+export const billOfMonth = (month: string, billingDay: number): { from: string; to: string } => billingPeriod(`${month}-01`, billingDay);
+
+export const RATE_KEYS = ['tariffMode', 'tierLimit1', 'tierLimit2', 'tierRate1', 'tierRate2', 'tierRate3', 'touPeakRate', 'touOffPeakRate', 'ftRate', 'serviceCharge', 'vatPercent'] as const;
+export const pickRates = (rates: Rates): Rates => Object.fromEntries(RATE_KEYS.map((key) => [key, rates[key]])) as unknown as Rates;
+const sameRates = (a: Rates, b: Rates): boolean => RATE_KEYS.every((key) => a[key] === b[key]);
+
+// The tariff on one day, with the rates of that time.
+export const tariffOn = (date: string, tariff: Tariff): Tariff => ({ ...tariff, ...tariff.past?.find(({ before }) => date < before) });
+
+// The past rates after some of the current ones change from the day `from` on.
+export const changeRates = (past: PastRates[], current: Rates, changes: Partial<Rates>, from: string): PastRates[] => {
+  const spans = [...past.map(({ before, ...rates }) => ({ before, rates: rates as Rates })), { before: null, rates: current }];
+  const next: { before: string | null; rates: Rates }[] = [];
+  let start = '';
+  for (const { before, rates } of spans) {
+    if (before !== null && before <= from) next.push({ before, rates });
+    else {
+      if (start < from) next.push({ before: from, rates });
+      next.push({ before, rates: { ...rates, ...changes } });
+    }
+    start = before ?? '';
+  }
+  return next.slice(0, -1)
+    .filter(({ rates }, index) => !sameRates(rates, next[index + 1].rates))
+    .map(({ before, rates }) => ({ ...rates, before: before! }));
+};
+
 const emptyBill = (): Bill => ({ peakKwh: 0, offPeakKwh: 0, tier1Kwh: 0, tier2Kwh: 0, tier3Kwh: 0, energy: 0, ft: 0, service: 0, vat: 0, total: 0 });
 
 // The part of a day's use that falls into each tier, after `before` kWh earlier in the billing period.
@@ -51,7 +79,8 @@ const splitTiers = (before: number, used: number, { tierLimit1, tierLimit2 }: Ta
   return [inTier(0, tierLimit1), inTier(tierLimit1, tierLimit2), inTier(tierLimit2, Infinity)];
 };
 
-const dayBill = (date: string, peak: number, rest: number, before: number, tariff: Tariff): Bill => {
+const dayBill = (date: string, peak: number, rest: number, before: number, present: Tariff): Bill => {
+  const tariff = tariffOn(date, present);
   const offPeakDay = isOffPeakDay(date, tariff.offPeakDays);
   const peakKwh = offPeakDay ? 0 : Math.max(0, peak);
   const offPeakKwh = Math.max(0, rest) + (offPeakDay ? Math.max(0, peak) : 0);

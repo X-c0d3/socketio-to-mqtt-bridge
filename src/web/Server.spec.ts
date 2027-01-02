@@ -7,6 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { History } from '../services/History';
 import { SettingsStore } from '../services/SettingsStore';
+import { FtRate } from '../types/FtRate';
 import { LogBuffer, redactSecrets } from '../util/LogBuffer';
 import { Auth } from './Auth';
 import { createWebServer } from './Server';
@@ -24,12 +25,14 @@ const setup = async (password: string | undefined = PASSWORD) => {
     tariffMode: 'tou' as const, tierLimit1: 200, tierLimit2: 400, tierRate1: 3, tierRate2: 4.1584, tierRate3: 4.3583, touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01',
   });
   const logs = new LogBuffer();
-  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null };
+  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null, ftRate: null as FtRate | null, changes: [] as unknown[] };
   const app = await createWebServer({
     password: password || undefined, staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
     getStatus: () => ({ settings: settings.get() }),
     getHistory: () => [],
     getEnergy: () => ({ since: null, days: [] }),
+    getFtRate: async () => state.ftRate,
+    onSettingsChanged: (before, after, ftFrom) => { state.changes.push([before.ftRate, after.ftRate, ftFrom]); },
     onChargeRequest: () => { state.chargeRequests++; },
     onCarCommand: async (command) => { state.commands.push(command); return state.commandError; },
   });
@@ -40,10 +43,30 @@ const setup = async (password: string | undefined = PASSWORD) => {
   return { app, settings, logs, state, login };
 };
 
+test('the Ft rate is passed on, or an error when it cannot be read', async () => {
+  const { app, state, login } = await setup();
+  const headers = { cookie: await login() };
+  assert.equal((await app.inject({ url: '/api/ft-rate', headers })).statusCode, 502);
+  state.ftRate = { rate: 0.1623, from: '2027-01', to: '2027-04' };
+  assert.deepEqual((await app.inject({ url: '/api/ft-rate', headers })).json(), state.ftRate);
+  await app.close();
+});
+
+test('the first month of a new Ft is passed on but not saved as a setting', async () => {
+  const { app, settings, state, login } = await setup();
+  const patch = async (payload: object) => (await app.inject({ method: 'PATCH', url: '/api/settings', headers: { cookie: await login() }, payload })).statusCode;
+  assert.equal(await patch({ ftRate: 0.3, ftFrom: '2027-05' }), 200);
+  assert.equal(await patch({ ftRate: 0.4, ftFrom: '2027-13' }), 400);
+  assert.equal(await patch({ ftRate: 'x' }), 400);
+  assert.deepEqual(state.changes, [[0.1623, 0.3, '2027-05']]);
+  assert.equal('ftFrom' in settings.get(), false);
+  await app.close();
+});
+
 test('API needs a login; the page itself does not', async () => {
   const { app, settings } = await setup();
   assert.equal((await app.inject('/')).statusCode, 200);
-  for (const url of ['/api/status', '/api/history', '/api/energy', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
+  for (const url of ['/api/status', '/api/history', '/api/energy', '/api/ft-rate', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
   const patch = await app.inject({ method: 'PATCH', url: '/api/settings', payload: { chargeMode: 'bypass' } });
   assert.equal(patch.statusCode, 401);
   assert.equal(settings.get().chargeMode, 'solar');
