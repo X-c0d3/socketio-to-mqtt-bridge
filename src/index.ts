@@ -6,6 +6,7 @@
 
 import './util/CaptureConsole';
 import net from 'net';
+import path from 'path';
 import io from 'socket.io-client';
 import mqtt, { MqttClient } from 'mqtt';
 import { AppConfig } from './constants/Constants';
@@ -14,11 +15,14 @@ import { createChargeCompleteNotifier } from './services/ChargeCompleteNotifier'
 import { getFleetApiCounter, solarChargingControl } from './services/ChargeControl';
 import { startDeviceWatch } from './services/DeviceWatch';
 import { energyMeter } from './services/EnergyMeter';
+import { fetchFtRate } from './services/FtRate';
+import { fetchHolidays } from './services/HolidayPage';
 import { createLowBatteryNotifier } from './services/LowBatteryNotifier';
 import { parseMaxSky } from './services/MaxSky';
 import { ConnectionKey } from './types/Connections';
 import { isAtHome } from './services/Places';
 import { settingsStore } from './services/Settings';
+import { TariffWatch } from './services/TariffWatch';
 import { startTokenRenewal } from './services/TeslaFleetApi';
 import { getLatestTeslaSnapshot, refreshTeslaSnapshot } from './services/TeslaSnapshot';
 import { describeError } from './util/SafeError';
@@ -222,11 +226,19 @@ void startWebServer(connectionsChanged);
 const stopDeviceWatch = startDeviceWatch();
 const stopTokenRenewal = startTokenRenewal();
 
+// Hourly, but it asks a website only once per period, or once a day while that fails.
+const tariffWatch = new TariffWatch(path.join(process.cwd(), 'data', 'tariff-watch.json'), {
+  now: Date.now, getSettings: () => settingsStore.get(), fetchFt: fetchFtRate, fetchHolidays, notify: sendTelegramNotify,
+});
+const checkTariff = () => void tariffWatch.check().catch((err: unknown) => console.error('Tariff check failed:', describeError(err)));
+const tariffTimers = [setTimeout(checkTariff, 60 * 1000), setInterval(checkTariff, 60 * 60 * 1000)];
+
 // Graceful shutdown
 // Docker stops the container with SIGTERM.
 const shutDown = (): void => {
   stopDeviceWatch();
   stopTokenRenewal();
+  tariffTimers.forEach(clearTimeout);
   energyMeter.save();
   mqttClient?.end();
   socket?.disconnect();

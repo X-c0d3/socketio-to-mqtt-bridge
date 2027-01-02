@@ -3,14 +3,16 @@
   import { locale, t, type Phrase } from './i18n.svelte';
   import { loadFtRate, savePlaces, saveSettings, type Settings, type Status } from './bridge.svelte';
   import { askConfirm } from './confirm.svelte';
-  import { bangkokDate, billingPeriod } from '../../src/services/ElectricityBill';
+  import { bangkokDate, billMonth } from '../../src/services/ElectricityBill';
   import type { FtRate } from '../../src/types/FtRate';
+  import Choice from './Choice.svelte';
   import ConnectionFields from './ConnectionFields.svelte';
   import { ConnectionEditor, SECTIONS, type SectionId } from './connections.svelte';
   import HolidayEditor from './HolidayEditor.svelte';
   import PasswordFields from './PasswordFields.svelte';
   import PlacesEditor from './PlacesEditor.svelte';
   import { fromRows, placeName, toRows } from './places';
+  import { TARIFFS, UTILITIES } from './tariff';
   import Icon, { type IconName } from './Icon.svelte';
 
   let { settings, places, car }: { settings: Settings; places: Status['places']; car: Status['car'] } = $props();
@@ -48,7 +50,7 @@
     { tab: 'general', title: 'MQTT', hint: 'Shorter means fresher values in Home Assistant and faster sampling', icon: 'home', fields: [
       { key: 'publishInterval', label: 'Send each device at most every', unit: 'sec', min: 1, max: 30, wide: true },
     ] },
-    { tab: 'bill', title: 'Electricity bill', hint: 'Rates before VAT, the same for PEA and MEA homes; changes count from the running bill', icon: 'bill', fields: [
+    { tab: 'bill', title: 'Electricity bill', hint: 'Rates before VAT; changes count from the running bill', icon: 'bill', fields: [
       { key: 'touPeakRate', label: 'On-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'touOffPeakRate', label: 'Off-Peak', unit: 'THB', min: 0, max: 100, step: 0.0001, tariff: 'tou' },
       { key: 'tierLimit1', label: 'Tier 1 up to', unit: 'units', min: 1, max: 100000, tariff: 'tiered' },
@@ -62,8 +64,6 @@
       { key: 'billingDay', label: 'New bill starts on day', unit: '', min: 1, max: 28 },
     ] },
   ];
-
-  const TARIFFS: [Settings['tariffMode'], Phrase][] = [['tou', 'TOU (by time)'], ['tiered', 'Normal (tiered)']];
 
   const toForm = (value: Settings) => ({ ...value, adjustDelay: value.adjustDelay / 1000, publishInterval: value.publishInterval / 1000 });
   // The form keeps the user's edits while live status updates arrive.
@@ -87,6 +87,7 @@
     for (const key of GROUPS.flatMap((group) => group.fields.map(({ key }) => key))) {
       if (next[key] !== settings[key]) patch[key] = next[key];
     }
+    if (next.utility !== settings.utility) patch.utility = next.utility;
     if (next.tariffMode !== settings.tariffMode) patch.tariffMode = next.tariffMode;
     if (next.offPeakDays !== settings.offPeakDays) patch.offPeakDays = next.offPeakDays;
     return patch as Partial<Settings>;
@@ -97,7 +98,7 @@
   let formElement: HTMLFormElement;
   const changedTabs = $derived(new Set<Tab>([
     ...GROUPS.filter((group) => group.fields.some(({ key }) => key in changes)).map((group) => group.tab),
-    ...('tariffMode' in changes || 'offPeakDays' in changes ? ['bill' as const] : []),
+    ...('utility' in changes || 'tariffMode' in changes || 'offPeakDays' in changes ? ['bill' as const] : []),
     ...(placesChanged ? ['places' as const] : []),
     ...SECTIONS.filter(({ fields }) => fields.some(({ key }) => key in editor.changes)).map(({ id }) => sectionTab(id)),
   ]));
@@ -128,11 +129,11 @@
   const changeCount = $derived(Object.keys(changes).length + (placesChanged ? 1 : 0) + connectionChanges);
 
   let fetchedFt: FtRate | null = null;
-  // Fills in the Ft that PEA publishes; the user still has to save it.
+  // Fills in the Ft that the utility publishes; the user still has to save it.
   let ft = $state<{ loading: boolean; text: string; bad: boolean }>({ loading: false, text: '', bad: false });
   const updateFt = async () => {
     ft = { loading: true, text: '', bad: false };
-    const answer = await loadFtRate();
+    const answer = await loadFtRate(form.utility);
     if ('error' in answer) {
       ft = { loading: false, text: answer.error, bad: true };
       return;
@@ -140,8 +141,8 @@
     const { rate, from, to } = answer;
     const month = (value: string, year = false) => new Date(`${value}-01T00:00:00Z`).toLocaleDateString(locale.language === 'th' ? 'th-TH' : 'en-GB', { timeZone: 'UTC', month: 'short', ...(year && { year: 'numeric' }) });
     const found = `${rate} THB · ${month(from)} – ${month(to, true)}`;
-    // PEA publishes the next Ft before it starts. A bill is named after the month in which it ends.
-    const bill = billingPeriod(bangkokDate(Date.now()), settings.billingDay).to.slice(0, 7);
+    // PEA publishes the next Ft before it starts.
+    const bill = billMonth(bangkokDate(Date.now()), settings.billingDay);
     if (bill < from || bill > to) {
       ft = { loading: false, text: `${found}: ${t('not for the running bill, so it was not filled in')}`, bad: true };
       return;
@@ -200,12 +201,10 @@
     {#if id === 'connections'}{@render connections(id)}{/if}
     {#each GROUPS.filter((group) => group.tab === id) as group (group.title)}
       <fieldset>
-        <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span></legend>
+        <legend><span class="badge"><Icon name={group.icon} size={18} /></span><span>{t(group.title)}<small>{t(group.hint)}</small></span>{#if group.icon === 'bill'}<Choice compact label="Electricity utility" options={UTILITIES} bind:value={form.utility} changed={'utility' in changes} />{/if}</legend>
         <div class="fields">
           {#if group.icon === 'bill'}
-            <div class={['tariffs', { changed: 'tariffMode' in changes }]} role="group" aria-label={t('Tariff')}>
-              {#each TARIFFS as [id, label] (id)}<button type="button" aria-pressed={form.tariffMode === id} onclick={() => (form.tariffMode = id)}>{t(label)}</button>{/each}
-            </div>
+            <Choice label="Tariff" options={TARIFFS} bind:value={form.tariffMode} changed={'tariffMode' in changes} />
           {/if}
           {#each group.fields.filter(({ tariff }) => !tariff || tariff === form.tariffMode) as { key, label, unit, min, max, wide, step, arrow } (key)}
             <label class={{ wide, changed: key in changes }}>
@@ -216,11 +215,11 @@
           {#if group.icon === 'bill'}
             <div class="ft">
               <p class={ft.bad ? 'error' : 'muted'} role="status">{ft.text || t('Ft changes every four months')}</p>
-              <button type="button" disabled={ft.loading} onclick={updateFt}>{ft.loading ? t('Checking…') : t('Get Ft from PEA')}</button>
+              <button type="button" disabled={ft.loading} onclick={updateFt}>{ft.loading ? t('Checking…') : t('Get Ft from {utility}', { utility: form.utility.toUpperCase() })}</button>
             </div>
           {/if}
           {#if group.icon === 'bill' && form.tariffMode === 'tou'}
-            <HolidayEditor bind:value={form.offPeakDays} changed={'offPeakDays' in changes} />
+            <HolidayEditor utility={form.utility} bind:value={form.offPeakDays} changed={'offPeakDays' in changes} />
           {/if}
         </div>
       </fieldset>
@@ -271,10 +270,6 @@
   .badge { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 10px; color: var(--g-orange); background: rgb(255 159 28 / .14); }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
   label { display: grid; align-content: space-between; gap: .35rem; min-width: 0; }
-  .tariffs { grid-column: 1 / -1; display: flex; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; }
-  .tariffs.changed { border-color: var(--g-orange); }
-  .tariffs button { flex: 1; padding: .35rem .6rem; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: .9rem; }
-  .tariffs button[aria-pressed='true'] { background: var(--raised); color: var(--text); font-weight: 600; }
   .ft { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-size: .85rem; line-height: 1.35; }
   .ft button { flex: none; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); font-size: .85rem; }
   .ft button:hover:enabled { border-color: #5c5c5c; }

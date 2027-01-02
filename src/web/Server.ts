@@ -5,14 +5,16 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import Fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { changeConnections, CONNECTION_KEYS, viewConnections, withDefaults } from '../services/Connections';
+import { bangkokDate, billMonth } from '../services/ElectricityBill';
 import { SettingsStore } from '../services/SettingsStore';
 import { CAR_COMMANDS, CarCommand } from '../types/CarCommand';
 import { CONNECTION_TESTS, ConnectionKey, Connections, ConnectionTest, ConnectionTestResult } from '../types/Connections';
 import { Places } from '../types/Places';
-import { Settings } from '../types/Settings';
+import { Settings, Utility } from '../types/Settings';
 import { LogBuffer, LogEntry } from '../util/LogBuffer';
 import { Auth } from './Auth';
 import { FtRate } from '../types/FtRate';
+import { HolidayList } from '../types/HolidayList';
 import { hashPassword, MIN_PASSWORD_LENGTH } from '../util/PasswordHash';
 import { describeError } from '../util/SafeError';
 
@@ -29,7 +31,8 @@ export interface WebServerOptions {
   getStatus: () => object;
   getHistory: () => object[];
   getEnergy: () => object;
-  getFtRate: () => Promise<FtRate | null>; // from the utility's page; null when it cannot be read
+  getFtRate: (utility: Utility, month: string) => Promise<FtRate | null>; // from the utility's page; null when it cannot be read
+  getHolidays: () => Promise<HolidayList | null>; // the same
   onSettingsChanged: (before: Settings, after: Settings, ftFrom: string | null) => void;
   onPlacesChanged: (places: unknown) => Places; // throws when they are invalid
   onConnectionsChanged: (changed: ConnectionKey[]) => void;
@@ -178,13 +181,29 @@ export const createWebServer = async (options: WebServerOptions): Promise<Fastif
   app.get('/api/energy', { preHandler: requireLogin }, async () => options.getEnergy());
 
   // Only reads; the user saves the rate with the other settings.
-  app.get('/api/ft-rate', { preHandler: requireLogin }, async (_request, reply) => {
+  app.get('/api/ft-rate', { preHandler: requireLogin }, async (request, reply) => {
+    // The page names the utility, because the choice may not be saved yet.
+    const { billingDay, utility: saved } = settings.get();
+    const asked = (request.query as { utility?: unknown }).utility;
+    const utility: Utility = asked === 'pea' || asked === 'mea' ? asked : saved;
+    const name = utility.toUpperCase();
     try {
-      const rate = await options.getFtRate();
-      return rate ?? reply.code(502).send({ error: 'The PEA page has changed; enter the Ft by hand' });
+      const rate = await options.getFtRate(utility, billMonth(bangkokDate(Date.now()), billingDay));
+      return rate ?? reply.code(502).send({ error: `The ${name} page has changed; enter the Ft by hand` });
     } catch (error: unknown) {
-      console.warn('⚠️ Could not read the Ft from PEA:', describeError(error));
-      return reply.code(502).send({ error: 'Cannot reach the PEA website' });
+      console.warn(`⚠️ Could not read the Ft from ${name}:`, describeError(error));
+      return reply.code(502).send({ error: `Cannot reach the ${name} website` });
+    }
+  });
+
+  // Only reads, like the Ft.
+  app.get('/api/holidays', { preHandler: requireLogin }, async (_request, reply) => {
+    try {
+      const list = await options.getHolidays();
+      return list ?? reply.code(502).send({ error: 'The MEA page has changed; enter the days by hand' });
+    } catch (error: unknown) {
+      console.warn('⚠️ Could not read the holidays from MEA:', describeError(error));
+      return reply.code(502).send({ error: 'Cannot reach the MEA website' });
     }
   });
 

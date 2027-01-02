@@ -3,6 +3,7 @@ import type { Connections, ConnectionsView, ConnectionTest, ConnectionTestResult
 import type { Places } from '../../src/types/Places';
 import type { PastRates } from '../../src/types/Settings';
 import type { FtRate } from '../../src/types/FtRate';
+import type { HolidayList } from '../../src/types/HolidayList';
 import type { CarOpenings } from '../../src/types/CarOpenings';
 import { t } from './i18n.svelte';
 import type { HistoryPoint } from '../../src/services/History';
@@ -217,9 +218,9 @@ export const logout = async (): Promise<void> => {
   }
 };
 
-export const loadFtRate = async (): Promise<FtRate | { error: string }> => {
+export const loadFtRate = async (utility: Settings['utility']): Promise<FtRate | { error: string }> => {
   try {
-    const response = await request('GET', '/api/ft-rate');
+    const response = await request('GET', `/api/ft-rate?utility=${utility}`);
     return await response.json();
   } catch {
     return { error: t('Cannot reach the bridge') };
@@ -270,6 +271,7 @@ const ask = async <T>(method: string, url: string, body?: unknown): Promise<T | 
   }
 };
 export const loadConnections = () => ask<ConnectionsView>('GET', '/api/connections');
+export const loadHolidays = () => ask<HolidayList>('GET', '/api/holidays');
 export const saveConnections = (changes: Partial<Connections>) => ask<ConnectionsView>('PATCH', '/api/connections', changes);
 export const testConnection = (test: ConnectionTest, values: Partial<Connections>) =>
   ask<ConnectionTestResult>('POST', '/api/connections/test', { test, values });

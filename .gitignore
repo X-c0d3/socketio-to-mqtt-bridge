@@ -8,6 +8,7 @@ token.json
 data/settings.json
 data/energy.json*
 data/tariffs.json*
+data/tariff-watch.json*
 data/places.json*
 data/osrm/
 data/osrm-bangkok/

@@ -21,6 +21,7 @@ export const settingsStore = new SettingsStore(path.join(process.cwd(), 'data', 
   maxDailyCommands: 330,
   publishInterval: 3000, // ms
   lowBatteryAlert: 25, // %
+  utility: 'pea',
   tariffMode: 'tou',
   // Residential above 150 kWh a month (type 1.2), since the bills of September 2026
   tierLimit1: 200,

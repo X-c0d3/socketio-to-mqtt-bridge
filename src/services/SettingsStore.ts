@@ -36,6 +36,7 @@ const VALIDATORS: Record<keyof Settings, Validator> = {
   maxDailyCommands: intBetween(10, 5000),
   publishInterval: intBetween(1000, 30000),
   lowBatteryAlert: intBetween(0, 90),
+  utility: (value) => value === 'pea' || value === 'mea',
   tariffMode: (value) => value === 'tou' || value === 'tiered',
   tierLimit1: intBetween(1, 100000),
   tierLimit2: intBetween(1, 100000),

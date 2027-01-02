@@ -46,6 +46,9 @@ export const billingPeriod = (date: string, billingDay: number, back = 0): { fro
 // The bill that is named after a month (YYYY-MM): the one that ends in it.
 export const billOfMonth = (month: string, billingDay: number): { from: string; to: string } => billingPeriod(`${month}-01`, billingDay);
 
+// A bill is named after the month in which it ends, and uses the Ft of that month.
+export const billMonth = (date: string, billingDay: number): string => billingPeriod(date, billingDay).to.slice(0, 7);
+
 export const RATE_KEYS = ['tariffMode', 'tierLimit1', 'tierLimit2', 'tierRate1', 'tierRate2', 'tierRate3', 'touPeakRate', 'touOffPeakRate', 'ftRate', 'serviceCharge', 'vatPercent'] as const;
 export const pickRates = (rates: Rates): Rates => Object.fromEntries(RATE_KEYS.map((key) => [key, rates[key]])) as unknown as Rates;
 const sameRates = (a: Rates, b: Rates): boolean => RATE_KEYS.every((key) => a[key] === b[key]);

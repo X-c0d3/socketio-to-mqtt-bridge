@@ -163,23 +163,24 @@ changes apply without a restart, and omitted keys keep their defaults:
 | `maxDailyCommands` | 330 (10% of it, at most 30, is kept for lowering) |
 | `publishInterval` (ms) | 3000; shortest time between MQTT messages of one device, 1000-30000 |
 | `lowBatteryAlert` (%) | 25; one Telegram message when the home battery drops to this, and again only after it recovers 5% above it; 0-90, 0 = off |
+| `utility` | `pea` (default) or `mea`: whose website the Ft is read from. Homes pay the same rates at both. Also asked in the first-start wizard |
 | `tariffMode` | `tou`; `tiered` is the normal residential tariff |
 | `tierLimit1` / `tierLimit2` (kWh per bill) | 200 / 400 |
 | `tierRate1` / `tierRate2` / `tierRate3` (THB per kWh) | 3 / 4.1584 / 4.3583 (type 1.2, since the bills of September 2026) |
 | `touPeakRate` / `touOffPeakRate` / `ftRate` (THB per kWh) | 5.7982 / 2.6369 / 0.1623 |
 | `serviceCharge` (THB per month) / `vatPercent` | 24.62 / 7 |
 | `billingDay` | 28; first day of a new bill, 1-28 |
-| `offPeakDays` | Public holidays charged Off-Peak all day, besides weekends: `MM-DD` every year or `YYYY-MM-DD`, separated by commas. Add the lunar holidays (Makha, Visakha, Asalha, Khao Phansa) every year |
+| `offPeakDays` | Public holidays charged Off-Peak all day, besides weekends: `MM-DD` every year or `YYYY-MM-DD`, separated by commas. Press "Update holidays" in the settings once a year, in late December or January, for the lunar holidays; it reads the [MEA list](https://www.mea.or.th/electricity/electricity-tariffs/B0kv94Yol), which is the same for PEA. It only adds days; save afterwards |
 
 The default rates are those of homes at low voltage, which are the same for PEA (provinces) and MEA (Bangkok,
-Nonthaburi, Samut Prakan), so there is no utility to choose (checked January 2027 against the
-[PEA tariff](https://www.pea.co.th/our-services/tariff)). Ft changes every four months: press "Get Ft from PEA" in the settings, which reads it from the
-[PEA website](https://www.pea.co.th/our-services/tariff/ft), and save. There is no official API, and the other rates have to be entered by hand. The tiered
+Nonthaburi, Samut Prakan), so the choice of the utility does not change them (checked January 2027 against the
+[PEA tariff](https://www.pea.co.th/our-services/tariff)). Ft changes every four months: press "Get Ft from PEA" (or MEA) in the settings, which reads it from the
+[PEA](https://www.pea.co.th/our-services/tariff/ft) or [MEA](https://www.mea.or.th/our-services/service-rates/ft/statistics) website, and save. There is no official API, and the other rates have to be entered by hand. The tiered
 tariff for homes that use up to 150 kWh a month (type 1.1.1, lower first tiers and a service charge of 8.19 THB) is
 not calculated separately.
 
 New rates count from the running bill. Finished bills keep the rates they had, which are stored in
-`data/tariffs.json`; an Ft read from PEA counts from the bill of its first month, even if you save it later. This works for
+`data/tariffs.json`; an Ft read this way counts from the bill of its first month, even if you save it later. This works for
 changes saved in the web UI, not for edits of `settings.json`. Holidays and the billing day apply to all days. To
 calculate all bills with the present rates, stop the bridge and delete `data/tariffs.json`.
 
@@ -205,6 +206,7 @@ Every copy still publishes to MQTT and sends the other Telegram messages.
 
 - Every charging-current change made by the bridge.
 - Fleet API daily limit reached: once, with the current the car stays at until midnight.
+- A new Ft or missing Off-Peak holidays: once, when the bridge finds that the saved values no longer match PEA and MEA. It looks once per Ft period (four months) and once a year, between 9:00 and 20:00, and never changes a setting. If a website cannot be read for three days, one message says so.
 - Home battery below 25%, once until it recovers.
 - Tesla charging complete: once, when charging has stopped for a minute at the charge limit set in the car. A small top-up of a parked car does not notify again. If the bridge starts after charging has ended, there is no message.
 

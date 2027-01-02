@@ -25,17 +25,18 @@ const setup = async (password: string | undefined = PASSWORD) => {
     minAmpsWeekday: 5, minAmpsWeekend: 10, minimizeGrid: false, maxAmps: 16, maxAmpsMobile: 13,
     chargeHourStart: 9, chargeHourEnd: 16, importThreshold: 130, zeroThreshold: 65, batteryChargeThreshold: 1000,
     adjustDelay: 40000, gridAvgSamples: 10, maxDailyCommands: 330, publishInterval: 3000, lowBatteryAlert: 25,
-    tariffMode: 'tou' as const, tierLimit1: 200, tierLimit2: 400, tierRate1: 3, tierRate2: 4.1584, tierRate3: 4.3583, touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01',
+    utility: 'pea', tariffMode: 'tou' as const, tierLimit1: 200, tierLimit2: 400, tierRate1: 3, tierRate2: 4.1584, tierRate3: 4.3583, touPeakRate: 5.7982, touOffPeakRate: 2.6369, ftRate: 0.1623, serviceCharge: 24.62, vatPercent: 7, billingDay: 28, offPeakDays: '01-01',
   });
   if (password) settings.saveConnections({ webPasswordHash: hashPassword(password) });
   const logs = new LogBuffer();
-  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null, ftRate: null as FtRate | null, changes: [] as unknown[], changedConnections: [] as string[] };
+  const state = { chargeRequests: 0, commands: [] as string[], commandError: null as string | null, utility: '', ftRate: null as FtRate | null, changes: [] as unknown[], changedConnections: [] as string[] };
   const app = await createWebServer({
     staticDir: dir, settings, logs, statusEvents: new EventEmitter(),
     getStatus: () => ({ settings: settings.get() }),
     getHistory: () => [],
     getEnergy: () => ({ since: null, days: [] }),
-    getFtRate: async () => state.ftRate,
+    getFtRate: async (utility) => { state.utility = utility; return state.ftRate; },
+    getHolidays: async () => (state.ftRate ? { year: 2027, days: ['2027-01-01'] } : null),
     onSettingsChanged: (before, after, ftFrom) => { state.changes.push([before.ftRate, after.ftRate, ftFrom]); },
     onPlacesChanged: validatePlaces,
     onConnectionsChanged: (changed) => { state.changedConnections.push(...changed); },
@@ -56,6 +57,12 @@ test('the Ft rate is passed on, or an error when it cannot be read', async () =>
   assert.equal((await app.inject({ url: '/api/ft-rate', headers })).statusCode, 502);
   state.ftRate = { rate: 0.1623, from: '2027-01', to: '2027-04' };
   assert.deepEqual((await app.inject({ url: '/api/ft-rate', headers })).json(), state.ftRate);
+  assert.equal(state.utility, 'pea');
+  await app.inject({ url: '/api/ft-rate?utility=mea', headers });
+  assert.equal(state.utility, 'mea');
+  await app.inject({ url: '/api/ft-rate?utility=other', headers });
+  assert.equal(state.utility, 'pea');
+  assert.equal((await app.inject({ url: '/api/holidays', headers })).json().year, 2027);
   await app.close();
 });
 
@@ -85,7 +92,7 @@ test('the first month of a new Ft is passed on but not saved as a setting', asyn
 test('API needs a login; the page itself does not', async () => {
   const { app, settings } = await setup();
   assert.equal((await app.inject('/')).statusCode, 200);
-  for (const url of ['/api/status', '/api/history', '/api/energy', '/api/ft-rate', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
+  for (const url of ['/api/status', '/api/history', '/api/energy', '/api/ft-rate', '/api/holidays', '/api/events', '/%61pi/status']) assert.equal((await app.inject(url)).statusCode, 401, url);
   const patch = await app.inject({ method: 'PATCH', url: '/api/settings', payload: { chargeMode: 'bypass' } });
   assert.equal(patch.statusCode, 401);
   assert.equal(settings.get().chargeMode, 'solar');

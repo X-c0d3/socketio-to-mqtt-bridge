@@ -5,6 +5,7 @@ import { rearmChargeCommand, sendWebCommand } from '../services/ChargeControl';
 import { testConnection } from '../services/ConnectionTester';
 import { energyMeter } from '../services/EnergyMeter';
 import { fetchFtRate } from '../services/FtRate';
+import { fetchHolidays } from '../services/HolidayPage';
 import { history } from '../services/History';
 import { placesStore } from '../services/Places';
 import { settingsStore } from '../services/Settings';
@@ -30,6 +31,7 @@ export const startWebServer = async (onConnectionsChanged: (changed: ConnectionK
       getHistory: () => history.all(),
       getEnergy: () => energyMeter.report(),
       getFtRate: fetchFtRate,
+      getHolidays: fetchHolidays,
       onSettingsChanged: (before, after, ftFrom) => tariffHistory.settingsChanged(before, after, ftFrom),
       onPlacesChanged: (places) => placesStore.save(places),
       onConnectionsChanged,
